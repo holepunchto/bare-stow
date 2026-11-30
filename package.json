@@ -57,7 +57,7 @@
     "bare-addon-resolve": "^1.12.0",
     "bare-bundle": "^1.12.0",
     "bare-bundle-compress": "^0.1.1",
-    "bare-bundle-id": "^1.0.3",
+    "bare-bundle-id": "^2.0.0",
     "bare-bundle-lower": "^0.1.2",
     "bare-fs": "^4.8.4",
     "bare-link": "^4.5.0",
@@ -70,7 +70,7 @@
   },
   "devDependencies": {
     "bare-os": "^3.9.4",
-    "bare-rpc": "^1.5.0",
+    "bare-rpc": "^2.1.0",
     "bare-sidecar": "^0.5.15",
     "bare-stow-host": "^0.2.0",
     "bare-stow-runtime": "^0.1.2",

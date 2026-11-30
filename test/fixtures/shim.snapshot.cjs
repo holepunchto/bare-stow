@@ -17,12 +17,11 @@ const rpc = server.attach(ipc)
 ipc.run(() => require("./entry.js"), { rpc, ipc })
 `
 
-exports['shim with server - server - 0'] = `const AbortController = require('bare-abort-controller')
-const RPC = require('bare-rpc')
+exports['shim with server - server - 0'] = `const RPC = require('bare-rpc')
 
 exports.attach = function attach(ipc) {
   const router = new RPC.CommandRouter()
-  const rpc = new RPC(ipc, router, { AbortController })
+  const rpc = new RPC(ipc, router)
 
   rpc.respond = router.respond.bind(router)
 
