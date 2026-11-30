@@ -1,4 +1,4 @@
-module.exports = function start(ipc) {
+module.exports = function start({ ipc }) {
   ipc.write(Buffer.from(String(Bare.pid)))
 
   setTimeout(() => {

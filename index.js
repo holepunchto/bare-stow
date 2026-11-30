@@ -1,161 +1,96 @@
 const path = require('path')
-const pack = require('bare-pack')
 const id = require('bare-bundle-id')
 const compressBundle = require('bare-bundle-compress')
 const lowerBundle = require('bare-bundle-lower')
-const fs = require('./lib/fs')
+const fs = require('bare-pack/fs')
 const assets = require('./lib/assets')
-const shim = require('./lib/shim')
 const graph = require('./lib/graph')
 const rpcs = require('./lib/rpc')
-const transformer = require('./lib/transform')
+const prepare = require('./lib/prepare')
 const { select } = require('./lib/provider')
 
 module.exports = exports = async function* stow(entry, target, out, opts = {}) {
-  if (!target) throw new Error("'target' is required")
-  if (!out) throw new Error("'out' is required")
+  let { client, base, compress = true } = opts
 
-  let {
-    language,
-    languageOptions,
-    targetOptions,
-    client,
-    server,
-    base,
-    hosts,
-    compress = true,
-    transforms,
-    transformOptions,
-    resolveTarget,
-    resolveRPC,
-    resolveTransform,
-    resolveLanguage,
-    readModule = fs.readModule,
-    listPrefix = fs.listPrefix,
-    resolveModule = fs.resolveModule,
-    ...packOpts
-  } = opts
+  const setup = await prepare([entry], target, out, opts)
+  const { profile, language, harness, languageOptions, targetOptions, hosts, layout } = setup
 
-  entry = await resolveModule(new URL(entry))
-  out = new URL(out)
+  if (client) {
+    client = select('RPC library', rpcs(client), language.name)
 
-  if (!out.pathname.endsWith('/')) out.pathname += '/'
+    if (!layout.client) {
+      throw new Error(`Language '${language.name}' does not support RPC clients`)
+    }
 
-  const resolved = graph.providers(target, {
-    language,
-    languageOptions,
-    targetOptions,
-    hosts,
-    resolveTarget,
-    resolveLanguage
-  })
+    client = {
+      url: layout.client,
+      type: 'client',
+      ...client.generate({ role: 'client', languageOptions })
+    }
+  }
 
-  const { harness, options } = resolved
-
-  target = resolved.target
-  language = resolved.language
-  targetOptions = resolved.targetOptions
-  hosts = resolved.hosts
-
-  if (client) client = select('RPC library', rpcs(client, resolveRPC), language.name)
-  if (server) server = rpcs(server, resolveRPC)
-
-  transforms = transformer(transforms, transformOptions, resolveTransform)
-
-  const layout = language.layout(out, options)
-
-  const bundleURL = new URL('index' + target.extension, layout.artifacts ?? layout.harness)
+  const bundleURL = new URL('index.' + profile.format, layout.artifacts ?? layout.harness)
 
   // Linked bundles leave their assets out, as files that the runtime loads from
   // next to the bundle or from the application.
-  const resources = target.linked && target.linking === 'app' ? assets.app : null
-  const name = resources ?? 'index'
-
-  if (client) {
-    client = {
-      url: language.sibling(layout.harness, 'client'),
-      ...client.generate({ role: 'client', options })
-    }
-  }
+  const shared = profile.linked === 'app' ? assets.app : null
+  const name = shared ?? 'index'
 
   const files = [
     {
       url: layout.harness,
+      type: 'harness',
       ...harness.generate({
         bundle: language.reference(layout.harness, bundleURL),
         client: client && language.reference(layout.harness, client.url),
-        resources,
-        options,
-        targetOptions
+        assets: shared,
+        options: targetOptions,
+        languageOptions
       })
     }
   ]
 
   if (client) files.push(client)
 
-  const main = shim(entry, target.isolation, server)
-
-  const hooks = {
-    readModule: graph.readModule(main.modules, readModule),
-    listPrefix,
-    resolveModule
-  }
-
   const offloaded = []
 
   let writeFile
 
-  if (isOffloadEnabled(target.offload)) writeFile = collectOffloaded(offloaded)
+  if (isOffloadEnabled(profile.offload)) {
+    writeFile = function (url, source) {
+      offloaded.push({ url, source })
 
-  const traversal = graph.traversal(packOpts, hosts)
+      return null
+    }
+  }
 
   // The base of the bundle depends on where its modules live, so the graph is
   // packed unbased and unmounted once that is known.
-  let bundle = await pack(
-    main.url,
-    { ...traversal, linked: target.linked, offload: target.offload },
-    hooks.readModule,
-    hooks.listPrefix,
-    hooks.resolveModule,
-    writeFile
-  )
+  let { bundle, readModule } = await setup.pack(setup.entries[0], writeFile)
 
-  const context = {
-    target: target.name,
-    language: language.name,
-    options,
-    targetOptions,
-    hosts
-  }
-
-  bundle = await transformer.apply(transforms, bundle, context)
-
-  if (target.syntax !== 'esnext' || target.modules !== 'esm') {
-    bundle = lowerBundle(bundle, { target: target.syntax, format: target.modules })
+  if (profile.syntax !== 'esnext' || profile.modules !== 'esm') {
+    bundle = lowerBundle(bundle, { target: profile.syntax, format: profile.modules })
   }
 
   // Lowering pretty-prints the modules, so compressing comes last.
-  if (compress) bundle = compressBundle(bundle, { target: target.syntax })
+  if (compress) bundle = compressBundle(bundle, { target: profile.syntax })
 
   // Addons are linked from the bundle, as transforms may change what it loads.
-  const packages =
-    target.linked && target.linking === 'package'
-      ? await graph.addons(bundle, hosts, hooks.readModule)
-      : []
+  const packages = profile.linked === 'package' ? await graph.addons(bundle, hosts, readModule) : []
 
-  base = resolveBase(base, bundle)
+  base = resolveBase(base && prepare.toURL(base, true), bundle)
 
   bundle = rerootOffloaded(bundle.unmount(base), base, bundleURL, offloaded)
 
   let unpacked = []
 
-  if (target.linked) {
-    const result = await assets.unpack(bundle, base, name, hooks.readModule)
+  if (profile.linked) {
+    const result = await assets.unpack(bundle, base, name, readModule)
 
     bundle = result.bundle
 
     // Assets left to the application are written by `link()` instead.
-    if (resources === null) unpacked = result.assets
+    if (shared === null) unpacked = result.assets
   }
 
   bundle.id = id(bundle).toString('hex')
@@ -171,24 +106,29 @@ module.exports = exports = async function* stow(entry, target, out, opts = {}) {
 
   const addons = []
 
-  // Targets that leave linking to the application use `link()` instead.
-  if (target.linked && target.linking === 'package') {
+  if (profile.linked === 'package') {
     if (!layout.addons) {
       throw new Error(`Language '${language.name}' does not support linked addons`)
     }
 
-    for await (const url of graph.link(packages, layout.addons, traversal, hooks)) {
-      addons.push(url)
-      yield { url }
+    for await (const artifact of graph.link(
+      packages,
+      layout.addons,
+      setup.traversal,
+      setup.hooks
+    )) {
+      addons.push(artifact.url)
+      yield artifact
     }
   }
 
   files.push({
     url: layout.manifest,
+    type: 'manifest',
     source: language.manifest({
       name: layout.name,
       dependencies: Object.assign({}, ...files.map((file) => file.dependencies)),
-      options,
+      options: languageOptions,
       hosts,
       artifacts: artifacts.map((url) => language.reference(layout.manifest, url)),
       addons: addons.map((url) => language.reference(layout.manifest, url))
@@ -197,48 +137,41 @@ module.exports = exports = async function* stow(entry, target, out, opts = {}) {
 
   for (const file of files) {
     await fs.writeFile(file.url, file.source)
-    yield { url: file.url }
+    yield { url: file.url, type: file.type }
 
     if (file.types) {
       const typesURL = language.types(file.url)
 
       await fs.writeFile(typesURL, file.types)
-      yield { url: typesURL }
+      yield { url: typesURL, type: 'types' }
     }
   }
 
-  await fs.writeFile(bundleURL, encodeBundle(bundle, target.format, target.encoding ?? 'utf8'))
-  yield { url: bundleURL, base }
+  await fs.writeFile(bundleURL, encodeBundle(bundle, profile.format))
+  yield { url: bundleURL, type: 'bundle', base }
 
-  if (unpacked.length > 0) {
-    for await (const url of assets.write(new URL('./', bundleURL), name, unpacked)) yield { url }
-  }
+  if (unpacked.length > 0) yield* assets.write(new URL('./', bundleURL), name, unpacked)
 
   // Offloaded files are collected in the order their reads complete, so they
   // are sorted to keep the output stable.
-  offloaded.sort((a, b) => (a.url.href < b.url.href ? -1 : a.url.href > b.url.href ? 1 : 0))
-
-  for (const artifact of offloaded) {
-    await fs.writeFile(artifact.url, artifact.source)
-    yield { url: artifact.url }
+  for (const file of assets.sort(offloaded)) {
+    await fs.writeFile(file.url, file.source)
+    yield { url: file.url, type: 'offloaded' }
   }
 
   if (layout.listing) {
-    const url = listingURL(bundleURL)
-    const dir = path.posix.dirname(bundleURL.pathname)
+    const dir = path.posix.basename(offloadURL(bundleURL).pathname)
 
-    const listing = offloaded.map(
-      (artifact) => '/' + decodeURIComponent(path.posix.relative(dir, artifact.url.pathname)) + '\n'
+    yield* assets.writeListing(
+      listingURL(bundleURL),
+      assets.sort(offloaded).map((file) => dir + '/' + file.path)
     )
-
-    await fs.writeFile(url, listing.join(''))
-    yield { url }
   }
 }
 
 // Languages that package the bundle where the runtime can't read it, such as
-// in a jar, list the files beside it, one `/<path>` per line, for the harness to
-// extract along with the bundle.
+// in a jar, list the files beside it for the harness to extract along with the
+// bundle.
 function listingURL(bundleURL) {
   return new URL(path.basename(bundleURL.pathname) + '.files', bundleURL)
 }
@@ -247,10 +180,6 @@ function resolveBase(base, bundle) {
   const modules = [...bundle.keys()].map((href) => new URL(href))
 
   if (base) {
-    base = new URL(base)
-
-    if (!base.pathname.endsWith('/')) base.pathname += '/'
-
     for (const url of modules) {
       if (url.protocol === base.protocol && !url.href.startsWith(base.href)) {
         throw new Error(`Module '${url.href}' is outside base '${base.href}'`)
@@ -282,18 +211,7 @@ function resolveBase(base, bundle) {
 }
 
 function isOffloadEnabled(offload) {
-  if (offload === true) return true
-  if (offload && (offload.addons || offload.assets)) return true
-
-  return false
-}
-
-function collectOffloaded(sink) {
-  return function writeFile(url, source) {
-    sink.push({ url, source })
-
-    return null
-  }
+  return offload === true || Boolean(offload && (offload.addons || offload.assets))
 }
 
 // Offloaded files are written to a directory named after the bundle rather than
@@ -331,6 +249,7 @@ function rerootOffloaded(bundle, base, bundleURL, offloaded) {
       rewrites.set(key, value)
     }
 
+    file.path = relative
     file.url = new URL(relative, dir)
   }
 
@@ -348,9 +267,9 @@ function rerootOffloaded(bundle, base, bundleURL, offloaded) {
 }
 
 function offloadedPath(url, base) {
-  const nm = url.pathname.indexOf('/node_modules/')
+  const dependency = assets.dependencyPath(url)
 
-  if (nm >= 0) return url.pathname.slice(nm + 1)
+  if (dependency !== null) return dependency
 
   if (url.pathname.startsWith(base.pathname)) return url.pathname.slice(base.pathname.length)
 
@@ -375,20 +294,19 @@ function isTerminator(input) {
   return input === '' || input.endsWith('/') || input.endsWith(':')
 }
 
-function encodeBundle(bundle, format, encoding) {
+// Formats other than `bundle` wrap the bundle as a UTF-8 string.
+function encodeBundle(bundle, format) {
   const data = bundle.toBuffer()
 
   switch (format) {
     case 'bundle':
       return data
     case 'bundle.cjs':
-      return `module.exports = ${JSON.stringify(data.toString(encoding))}\n`
+      return `module.exports = ${JSON.stringify(data.toString('utf8'))}\n`
     case 'bundle.mjs':
-      return `export default ${JSON.stringify(data.toString(encoding))}\n`
+      return `export default ${JSON.stringify(data.toString('utf8'))}\n`
     case 'bundle.json':
-      return JSON.stringify(data.toString(encoding)) + '\n'
-    default:
-      throw new Error(`Unknown format '${format}'`)
+      return JSON.stringify(data.toString('utf8')) + '\n'
   }
 }
 

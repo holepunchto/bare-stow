@@ -19,8 +19,11 @@ test('link writes a swift package of the addons of several graphs', async (t) =>
   t.is(written.filter(({ url }) => url.pathname.endsWith('.xcframework')).length, 1)
 
   t.alike(written.slice(-2), [
-    { url: new URL('out/link-swift/BareKitAddons/Sources/BareKitAddons/Harness.swift', dir) },
-    { url: new URL('out/link-swift/BareKitAddons/Package.swift', dir) }
+    {
+      url: new URL('out/link-swift/BareKitAddons/Sources/BareKitAddons/Harness.swift', dir),
+      type: 'module'
+    },
+    { url: new URL('out/link-swift/BareKitAddons/Package.swift', dir), type: 'manifest' }
   ])
 
   t.is(
@@ -73,7 +76,7 @@ test('link writes a kotlin module of the addons of several graphs', async (t) =>
     )
   }
 
-  t.alike(written.at(-1), { url: new URL('out/link-kotlin/build.gradle', dir) })
+  t.alike(written.at(-1), { url: new URL('out/link-kotlin/build.gradle', dir), type: 'manifest' })
 
   const manifest = read(dir, 'out/link-kotlin/build.gradle')
 
@@ -87,7 +90,7 @@ test('link reads and resolves modules through the given functions', async (t) =>
   const entry = new URL('virtual.js', dir)
 
   const written = await drain(
-    stow.link(entry, 'bare-kit', new URL('out/link-virtual', dir), {
+    stow.link([entry], 'bare-kit', new URL('out/link-virtual', dir), {
       language: 'kotlin',
       languageOptions: { package: 'to.holepunch.addons' },
       hosts: ['android-arm64'],
@@ -161,7 +164,7 @@ test('link declares the java classes of addons for kotlin', async (t) => {
   const dir = new URL('java/', fixtures)
 
   const written = await drain(
-    stow.link(new URL('core.js', dir), 'bare-kit', new URL('out/link-kotlin', dir), {
+    stow.link([new URL('core.js', dir)], 'bare-kit', new URL('out/link-kotlin', dir), {
       language: 'kotlin',
       languageOptions: { package: 'to.holepunch.java' }
     })
@@ -219,9 +222,9 @@ test('stow leaves linking to the application for a target that asks for it', asy
   }
 
   t.alike(written, [
-    { url: new URL('out/app/index.js', dir) },
-    { url: new URL('out/app/package.json', dir) },
-    { url: new URL('out/app/index.bundle', dir), base: root }
+    { url: new URL('out/app/index.js', dir), type: 'harness' },
+    { url: new URL('out/app/package.json', dir), type: 'manifest' },
+    { url: new URL('out/app/index.bundle', dir), type: 'bundle', base: root }
   ])
 
   const bundle = Bundle.from(fs.readFileSync(fileURLToPath(new URL('out/app/index.bundle', dir))))
@@ -234,7 +237,7 @@ test('stow leaves linking to the application for a target that asks for it', asy
   )
 })
 
-test('stow passes target options to the properties of the target', async (t) => {
+test('stow passes target options to the resolve() of the target', async (t) => {
   const dir = new URL('linked/', fixtures)
 
   const target = appTarget({
@@ -243,8 +246,7 @@ test('stow passes target options to the properties of the target', async (t) => 
 
       return { format }
     },
-    format: ({ targetOptions }) => targetOptions.format,
-    extension: ({ targetOptions }) => '.' + targetOptions.format
+    resolve: ({ options }) => ({ format: options.format })
   })
 
   const written = []
@@ -255,7 +257,11 @@ test('stow passes target options to the properties of the target', async (t) => 
     written.push(artifact)
   }
 
-  t.alike(written.at(-1), { url: new URL('out/app-mjs/index.bundle.mjs', dir), base: root })
+  t.alike(written.at(-1), {
+    url: new URL('out/app-mjs/index.bundle.mjs', dir),
+    type: 'bundle',
+    base: root
+  })
 
   t.ok(read(dir, 'out/app-mjs/index.bundle.mjs').startsWith('export default '))
 })
@@ -279,12 +285,7 @@ function appTarget(overrides = {}) {
   return {
     name: 'app',
     isolation: 'thread',
-    linked: true,
-    linking: 'app',
-    offload: false,
-    format: 'bundle',
-    encoding: null,
-    extension: '.bundle',
+    linked: 'app',
     hosts: ['ios-arm64', 'android-arm64'],
     languages: {
       javascript: {

@@ -16,7 +16,7 @@ test('rpc bare-rpc server', (t) => {
 test('rpc bare-rpc client as python', (t) => {
   const { source, dependencies } = rpcs('bare-rpc').languages.python.generate({
     role: 'client',
-    options: {}
+    languageOptions: {}
   })
 
   t.snapshot(source, 'source')
@@ -26,7 +26,7 @@ test('rpc bare-rpc client as python', (t) => {
 test('rpc bare-rpc client as kotlin', (t) => {
   const { source, dependencies } = rpcs('bare-rpc').languages.kotlin.generate({
     role: 'client',
-    options: { package: 'com.example.core' }
+    languageOptions: { package: 'com.example.core' }
   })
 
   t.snapshot(source, 'source')
@@ -39,7 +39,7 @@ test('rpc bare-rpc client as kotlin', (t) => {
 test('rpc bare-rpc client as swift', (t) => {
   const { source, dependencies } = rpcs('bare-rpc').languages.swift.generate({
     role: 'client',
-    options: {}
+    languageOptions: {}
   })
 
   t.snapshot(source, 'source')
@@ -50,26 +50,6 @@ test('rpc accepts an rpc provider object', (t) => {
   const provided = rpcs('bare-rpc')
 
   t.is(rpcs(provided), provided)
-})
-
-test('rpc resolves an unknown library through resolve', (t) => {
-  const provided = rpcs('bare-rpc')
-
-  t.is(
-    rpcs('something-else', () => provided),
-    provided
-  )
-})
-
-test('rpc prefers the built-in registry over resolve', (t) => {
-  let called = false
-
-  const provider = rpcs('bare-rpc', () => {
-    called = true
-  })
-
-  t.is(provider.name, 'bare-rpc')
-  t.absent(called)
 })
 
 test('rpc throws for unknown library', (t) => {
@@ -87,8 +67,11 @@ test('rpc throws for an rpc language without generate()', (t) => {
   )
 })
 
-function snapshot(t, role, options) {
-  const { source, types } = rpcs('bare-rpc').languages.javascript.generate({ role, options })
+function snapshot(t, role, languageOptions) {
+  const { source, types } = rpcs('bare-rpc').languages.javascript.generate({
+    role,
+    languageOptions
+  })
 
   t.snapshot(source, 'source')
   t.snapshot(types, 'types')

@@ -14,10 +14,14 @@ test('kotlin harness module for a bundle on bare-kit', async (t) => {
   const written = await build(dir, 'kotlin-kit')
 
   t.alike(written, [
-    { url: new URL('out/kotlin-kit/src/main/kotlin/to/holepunch/echo/Harness.kt', dir) },
-    { url: new URL('out/kotlin-kit/build.gradle', dir) },
+    {
+      url: new URL('out/kotlin-kit/src/main/kotlin/to/holepunch/echo/Harness.kt', dir),
+      type: 'harness'
+    },
+    { url: new URL('out/kotlin-kit/build.gradle', dir), type: 'manifest' },
     {
       url: new URL('out/kotlin-kit/src/main/assets/to/holepunch/echo/index.bundle', dir),
+      type: 'bundle',
       base: root
     }
   ])
@@ -75,16 +79,20 @@ test('kotlin harness module offloads the addons of a bundle on the jvm', async (
   const resources = 'out/kotlin-kit-jvm/src/main/resources/to/holepunch/echo/'
 
   t.alike(written, [
-    { url: new URL('out/kotlin-kit-jvm/src/main/kotlin/to/holepunch/echo/Harness.kt', dir) },
-    { url: new URL('out/kotlin-kit-jvm/build.gradle', dir) },
-    { url: new URL(resources + 'index.bundle', dir), base: root },
+    {
+      url: new URL('out/kotlin-kit-jvm/src/main/kotlin/to/holepunch/echo/Harness.kt', dir),
+      type: 'harness'
+    },
+    { url: new URL('out/kotlin-kit-jvm/build.gradle', dir), type: 'manifest' },
+    { url: new URL(resources + 'index.bundle', dir), type: 'bundle', base: root },
     ...['darwin-arm64', 'linux-x64'].map((host) => ({
       url: new URL(
         resources + `index.bundle.d/node_modules/bare-hrtime/prebuilds/${host}/bare-hrtime.bare`,
         dir
-      )
+      ),
+      type: 'offloaded'
     })),
-    { url: new URL(resources + 'index.bundle.files', dir) }
+    { url: new URL(resources + 'index.bundle.files', dir), type: 'listing' }
   ])
 
   t.is(
@@ -111,9 +119,15 @@ test('kotlin harness module for a bundle with rpc', async (t) => {
   const written = await build(dir, 'kotlin-kit-rpc', { client: 'bare-rpc', server: 'bare-rpc' })
 
   t.alike(written.slice(0, 3), [
-    { url: new URL('out/kotlin-kit-rpc/src/main/kotlin/to/holepunch/echo/Harness.kt', dir) },
-    { url: new URL('out/kotlin-kit-rpc/src/main/kotlin/to/holepunch/echo/Client.kt', dir) },
-    { url: new URL('out/kotlin-kit-rpc/build.gradle', dir) }
+    {
+      url: new URL('out/kotlin-kit-rpc/src/main/kotlin/to/holepunch/echo/Harness.kt', dir),
+      type: 'harness'
+    },
+    {
+      url: new URL('out/kotlin-kit-rpc/src/main/kotlin/to/holepunch/echo/Client.kt', dir),
+      type: 'client'
+    },
+    { url: new URL('out/kotlin-kit-rpc/build.gradle', dir), type: 'manifest' }
   ])
 
   t.ok(

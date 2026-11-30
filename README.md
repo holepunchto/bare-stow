@@ -8,10 +8,10 @@ npm i [-g] bare-stow
 
 ## Usage
 
-The entry module exports a `start()` function that receives the IPC stream and an optional `ready` callback. It may return a function to run before the bundle exits:
+The entry module exports a `start()` function that receives `{ ipc }`, with the IPC stream, and an optional `ready` callback. It may return a function to run before the bundle exits:
 
 ```js
-module.exports = async function start(ipc, ready) {
+module.exports = async function start({ ipc }, ready) {
   ipc.on('data', (data) => {
     // Handle messages from the host.
   })
@@ -25,7 +25,7 @@ module.exports = async function start(ipc, ready) {
 }
 ```
 
-If a `server` is requested, `start()` instead receives `{ rpc, ipc }`, with `rpc` bound to the IPC stream. Its handlers are registered in `start()`, before the bundle signals ready:
+If a `server` is requested, `start()` also receives `rpc`, bound to the IPC stream. Its handlers are registered in `start()`, before the bundle signals ready:
 
 ```js
 module.exports = function start({ rpc }) {
@@ -38,11 +38,8 @@ Stow it for a target:
 ```js
 const stow = require('bare-stow')
 
-const entry = 'file:///app/core.js'
-const out = 'file:///app/core-harness/'
-
-for await (const artifact of stow(entry, 'bare-sidecar', out)) {
-  console.log(artifact.url.href)
+for await (const artifact of stow('./core.js', 'bare-sidecar', './core-harness')) {
+  console.log(artifact.type, artifact.url.href)
 }
 ```
 
@@ -52,7 +49,7 @@ Or from the command line:
 $ bare-stow pack --target bare-sidecar --out ./core-harness ./core.js
 ```
 
-This writes a package to `out` with the harness, the bundle, and a manifest declaring the dependencies of the harness. `stow()` yields each file once written, and the bundle along with its `base`, the directory that its modules are named relative to. It's the `base` option if given, and otherwise the closest directory containing every module. Add the package as a dependency of the host and boot the bundle with `start()`, which resolves once the bundle is ready:
+The entry and `out` are paths, `file:` URL strings, or URLs. This writes a package to `out` with the harness, the bundle, and a manifest declaring the dependencies of the harness. `stow()` yields each file once written, with its `type`, such as `'harness'` or `'bundle'`, and the bundle along with its `base`, the directory that its modules are named relative to. It's the `base` option if given, and otherwise the closest directory containing every module. Add the package as a dependency of the host and boot the bundle with `start()`, which resolves once the bundle is ready:
 
 ```js
 import * as harness from 'core-harness'
@@ -76,7 +73,7 @@ const runtime = require('bare-stow-runtime/process')
 
 const ipc = runtime.attach(Bare.IPC)
 
-ipc.run(() => require('./core.js'), ipc)
+ipc.run(() => require('./core.js'), { ipc })
 ```
 
 ```js
@@ -87,7 +84,7 @@ const { ipc } = await harness.connect(sidecar)
 
 The modules of the bundle are compressed with <https://github.com/holepunchto/bare-bundle-compress>. Pass `compress: false`, or `--no-compress` on the command line, to leave them as written. For targets whose JavaScript engine doesn't support the newest syntax or ES modules, such as `bare-kit` with an engine other than V8, they're also lowered with <https://github.com/holepunchto/bare-bundle-lower>, which converts ES modules to CommonJS for engines without them. A converted `import()` in a CommonJS module loads the same module as before, so stowing fails if the module also loads the same specifier with `require()` and the two resolve to different modules, such as the ES module and CommonJS builds of a package. Load the package one way in that module to fix it.
 
-To transform the bundle in other ways, pass `transforms`, or `--transform` on the command line. A transform is an object with a `name` and a `transform(bundle, context)` function, which returns the transformed bundle or a promise of it. The transforms run in order, after the module graph is packed and before its modules are lowered and compressed, so whatever they write is lowered and compressed too. The modules are still named by their absolute URLs. `context` holds the names of the `target` and `language`, the resolved `options` and `targetOptions`, the `hosts` of the bundle, and the `transformOptions` of the transform. Options for transforms are given as `transformOptions`, keyed by the name of each transform, such as `{ banner: { text: 'hello' } }`. A transform resolves them with its `options(given)` function, and without one it accepts no options. Linked addons and assets are those that the transformed bundle loads, so pass `link()` the same transforms as `stow()`.
+To transform the bundle in other ways, pass `transforms`, or `--transform` on the command line. A transform is an object with a `name` and a `transform(bundle, context)` function, which returns the transformed bundle or a promise of it. The transforms run in order, after the module graph is packed and before its modules are lowered and compressed, so whatever they write is lowered and compressed too. The modules are still named by their absolute URLs. `context` holds the names of the `target` and `language`, the resolved `languageOptions` and `targetOptions`, the `hosts` of the bundle, and the `options` of the transform. Options for transforms are given as `transformOptions`, keyed by the name of each transform, such as `{ banner: { text: 'hello' } }`. A transform resolves them with its `options(given)` function, and without one it accepts no options. Linked addons and assets are those that the transformed bundle loads, so pass `link()` the same transforms as `stow()`.
 
 ```js
 const transform = {
@@ -106,7 +103,7 @@ for await (const artifact of stow(entry, 'bare-sidecar', out, { transforms: [tra
 }
 ```
 
-`stow()` and `link()` read the module graph from disk by default. To read it from elsewhere, such as modules that aren't written to disk, pass `readModule`, `listPrefix`, and `resolveModule`. Generated files are still written to disk. A `readModule` that changes the type of a module also passes `aliases`, as for <https://github.com/holepunchto/bare-pack>, such as `{ '.mjs': '.js' }` to have ES modules converted to CommonJS loaded as such. They're merged over the aliases that `bare-stow` uses for TypeScript.
+`stow()` and `link()` read the module graph from disk by default. To read it from elsewhere, such as modules that aren't written to disk, pass `readModule`, `listPrefix`, and `resolveModule`. Generated files are still written to disk. A `readModule` that changes the type of a module also passes `aliases`, as for <https://github.com/holepunchto/bare-pack>, such as `{ '.mjs': '.js' }` to have ES modules converted to CommonJS loaded as such. They're merged over the aliases that `bare-stow` uses for TypeScript. Of the other options of `bare-pack`, `stow()` and `link()` take `builtins`, `imports`, and `defer`.
 
 ## Targets
 
@@ -139,11 +136,12 @@ $ bare-stow pack --target bare-kit --target-option linking=app --language swift 
 `link()` then links the addons and assets of all bundles once, into a package the application depends on:
 
 ```js
-const entries = [new URL('file:///app/core.js'), new URL('file:///app/push.js')]
-const out = new URL('file:///app/ios/BareKitAddons/')
+const entries = ['./core.js', './push.js']
 
-for await (const artifact of stow.link(entries, 'bare-kit', out, { language: 'swift' })) {
-  console.log(artifact.url.href)
+for await (const artifact of stow.link(entries, 'bare-kit', './ios/BareKitAddons', {
+  language: 'swift'
+})) {
+  console.log(artifact.type, artifact.url.href)
 }
 ```
 
@@ -205,7 +203,7 @@ The harness and the bundle multiplex a control channel and the user data over a 
 
 ## Providers
 
-Languages, targets, RPC libraries, and transforms are providers that may live outside `bare-stow`. `stow()` and `link()` accept a provider object in place of a name, and names other than the built-in ones are resolved through `resolveLanguage`, `resolveTarget`, `resolveRPC`, and `resolveTransform`. There are no built-in transforms. For example, <https://github.com/holepunchto/bare-stow-target-react-native> is a target for React Native. Targets and RPC libraries generate code for each language they list under `languages`, and providers without an entry for the language of the harness are rejected. Targets may also take options, given as `targetOptions`. The server side of an RPC library is always generated as JavaScript, as the bundle runs in Bare. See `index.d.ts` for the interfaces.
+Languages, targets, RPC libraries, and transforms are providers that may live outside `bare-stow`. `stow()` and `link()` take the name of a built-in provider or a provider object, such as one loaded from <https://github.com/holepunchto/bare-stow-target-react-native>, a target for React Native. There are no built-in transforms. Targets and RPC libraries generate code for each language they list under `languages`, and providers without an entry for the language of the harness are rejected. Targets may also take options, given as `targetOptions`, and resolve the parts of their profile that depend on the language or the options with `resolve()`. Each provider receives its own options as `options` and those of the language as `languageOptions`. The server side of an RPC library is always generated as JavaScript, as the bundle runs in Bare. See `index.d.ts` for the interfaces.
 
 ## CLI
 

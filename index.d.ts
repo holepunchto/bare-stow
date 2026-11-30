@@ -24,6 +24,8 @@ interface Generated {
 interface Layout {
   /** The harness module. */
   harness: URL
+  /** The RPC client module, generated next to the harness, or unset if unsupported. */
+  client?: URL
   /** The name of the package, written into the manifest. */
   name: string
   /** The package manifest declaring the dependencies of the generated modules. */
@@ -103,12 +105,6 @@ interface Language<O extends object = LanguageOptions> {
    */
   layout(out: URL, options: O): Layout
   /**
-   * Name a module generated alongside `url`.
-   * @param url - The module the sibling is generated alongside.
-   * @param name - The name of the sibling, such as `'client'`.
-   */
-  sibling(url: URL, name: string): URL
-  /**
    * Name the type declaration of the module at `url`. Required when the language's generators
    * return separate type declarations.
    * @param url - The module to name the type declaration of.
@@ -130,7 +126,7 @@ interface Language<O extends object = LanguageOptions> {
 type TargetName = 'bare-kit' | 'bare-sidecar' | 'bare-worker'
 
 /** The context passed to a target language's `generate()`. */
-interface TargetContext<O extends object = LanguageOptions, T extends object = TargetOptions> {
+interface TargetContext<T extends object = TargetOptions, L extends object = LanguageOptions> {
   /** A reference from the harness to the bundle. */
   bundle: string
   /**
@@ -140,22 +136,22 @@ interface TargetContext<O extends object = LanguageOptions, T extends object = T
    */
   client: string | null
   /**
-   * The application resource holding the assets of the bundle, which is then started as
-   * `<resources>.bundle`, or `null` if the assets are next to the bundle.
+   * The name that the assets of the bundle are filed under in the application, which then starts
+   * the bundle as `<assets>.bundle`, or `null` if the assets are next to the bundle.
    */
-  resources: string | null
-  /** The options resolved by the language, with any pinned by the target applied. */
-  options: O
+  assets: string | null
   /** The options resolved by the target. */
-  targetOptions: T
+  options: T
+  /** The options resolved by the language, with any pinned by the target applied. */
+  languageOptions: L
 }
 
 /** The context passed to a target language's `link()`. */
-interface TargetLinkContext<O extends object = LanguageOptions, T extends object = TargetOptions> {
-  /** The options resolved by the language, with any pinned by the target applied. */
-  options: O
+interface TargetLinkContext<T extends object = TargetOptions, L extends object = LanguageOptions> {
   /** The options resolved by the target. */
-  targetOptions: T
+  options: T
+  /** The options resolved by the language, with any pinned by the target applied. */
+  languageOptions: L
 }
 
 /** The module and dependencies of a package of linked addons. */
@@ -167,104 +163,102 @@ interface Linked {
 }
 
 /** A target's support for one host language. */
-interface TargetLanguage<O extends object = LanguageOptions, T extends object = TargetOptions> {
-  /** Options pinned over those the language would otherwise resolve. */
-  options?: Partial<O>
+interface TargetLanguage<T extends object = TargetOptions, L extends object = LanguageOptions> {
+  /** Language options pinned over those the language would otherwise resolve. */
+  languageOptions?: Partial<L>
   /**
    * Generate the harness for `context`.
    * @param context - The target context describing the bundle and RPC client to reference.
    */
-  generate(context: TargetContext<O, T>): Generated
+  generate(context: TargetContext<T, L>): Generated
   /**
    * Generate the module of a package of addons for `stow.link()`, which requires it.
    * @param context - The context describing the options to generate for.
    */
-  link?(context: TargetLinkContext<O, T>): Linked
+  link?(context: TargetLinkContext<T, L>): Linked
 }
 
 /** Options resolved by a target from those given. */
 type TargetOptions = Record<string, unknown>
 
-/** The context passed to the properties of a target that are functions. */
+/** The context passed to a target's `resolve()`. */
 interface TargetResolveContext<
-  O extends object = LanguageOptions,
-  T extends object = TargetOptions
+  T extends object = TargetOptions,
+  L extends object = LanguageOptions
 > {
   /** The name of the language of the harness. */
   language: string
-  /** The options resolved by the language, with any pinned by the target applied. */
-  options: O
   /** The options resolved by the target. */
-  targetOptions: T
+  options: T
+  /** The options resolved by the language, with any pinned by the target applied. */
+  languageOptions: L
 }
 
-/**
- * A property of a target, or a function resolving it from the language of the harness and the
- * options it resolved, such as hosts that differ between languages.
- */
-type Resolvable<V, T extends object = TargetOptions> =
-  V | ((context: TargetResolveContext<LanguageOptions, T>) => V)
-
-/**
- * A bundling target, such as `bare-sidecar` or `bare-worker`, describing how to package a bundle and
- * boot it from a host in each of the languages it supports.
- */
-interface Target<T extends object = TargetOptions> {
-  /** The target's name. */
-  name: string
+/** How a target packages and runs a bundle. */
+interface TargetProfile {
   /**
    * Whether the bundle owns its `'process'` or shares one by running in a `'thread'`. Only a bundle
    * that owns its process handles signals.
    */
-  isolation: Resolvable<'process' | 'thread', T>
+  isolation: 'process' | 'thread'
   /**
-   * Whether the bundle links against its dependencies rather than inlining them. A linked bundle
-   * also leaves its assets out, as files that the runtime loads.
+   * Whether the bundle links against its addons rather than inlining them, and if so, whether they
+   * are linked into the harness `'package'` or left to the `'app'`, which links them with
+   * `stow.link()`. A linked bundle also leaves its assets out, as files that the runtime loads.
+   * Defaults to `false`.
    */
-  linked: Resolvable<boolean, T>
+  linked?: false | 'package' | 'app'
   /**
-   * Whether addons and assets are linked into the harness `'package'`, the default, or left to the
-   * `'app'`, which links them with `stow.link()`.
+   * Whether native addons and/or assets are written out as files next to the bundle instead of being
+   * inlined into it. Defaults to `false`.
    */
-  linking?: Resolvable<'package' | 'app', T>
+  offload?: boolean | { addons?: boolean; assets?: boolean }
   /**
-   * Whether native addons and/or assets are written out as sibling files instead of being inlined
-   * into the bundle.
+   * The format of the bundle, which is also its extension. Formats other than `'bundle'`, the
+   * default, wrap the bundle as a UTF-8 string in a CommonJS module, an ES module, or JSON.
    */
-  offload: Resolvable<boolean | { addons?: boolean; assets?: boolean }, T>
-  /** The encoding format of the written bundle artifact. */
-  format: Resolvable<'bundle' | 'bundle.cjs' | 'bundle.mjs' | 'bundle.json', T>
-  /**
-   * The text encoding used when the bundle format wraps the bundle as a string, or `null` when the
-   * bundle is written as raw bytes.
-   */
-  encoding: Resolvable<string | null, T>
-  /** The file extension of the bundle, such as `'.bundle'`. */
-  extension: Resolvable<string, T>
+  format?: 'bundle' | 'bundle.cjs' | 'bundle.mjs' | 'bundle.json'
   /**
    * The newest ECMAScript syntax that the engine running the bundle supports, from `'es2015'` to
    * `'esnext'`, the default. The syntax of the bundle is lowered to it.
    */
-  syntax?: Resolvable<CompressTarget, T>
+  syntax?: CompressTarget
   /**
    * The module format that the engine running the bundle supports, either `'esm'`, the default, or
    * `'cjs'` for engines without ES modules. With `'cjs'`, ES modules are converted to CommonJS and
    * `import()` to `require()`.
    */
-  modules?: Resolvable<LowerFormat, T>
+  modules?: LowerFormat
   /** The host triples the target supports. */
-  hosts: Resolvable<string[], T>
+  hosts: string[]
+}
+
+/**
+ * A bundling target, such as `bare-sidecar` or `bare-worker`, describing how to package a bundle and
+ * boot it from a host in each of the languages it supports.
+ */
+interface Target<T extends object = TargetOptions> extends Partial<TargetProfile> {
+  /** The target's name. */
+  name: string
   /**
    * The host languages the target supports, keyed by language name. Each may resolve options of its
    * own shape.
    */
-  languages: Record<string, TargetLanguage<any, T>>
+  languages: Record<string, TargetLanguage<T, any>>
   /**
    * Resolve the options of the target from those given. Without it, the target accepts no options.
    * @param given - The options given through `StowOptions.targetOptions`.
    * @throws An option is unknown or has an invalid value.
    */
   options?(given: TargetOptions): T
+  /**
+   * Resolve the parts of the profile that depend on the language of the harness or on the options,
+   * such as hosts that differ between languages. They take precedence over those of the target. The
+   * profile must end up with an `isolation` and `hosts`.
+   * @param context - The context describing the language and options to resolve for.
+   * @throws The options can't be used together.
+   */
+  resolve?(context: TargetResolveContext<T>): Partial<TargetProfile>
 }
 
 type RPCName = 'bare-rpc'
@@ -276,13 +270,13 @@ interface TransformContext<T extends object = TransformOptions> {
   /** The name of the language of the harness. */
   language: string
   /** The options resolved by the language, with any pinned by the target applied. */
-  options: LanguageOptions
+  languageOptions: LanguageOptions
   /** The options resolved by the target. */
   targetOptions: TargetOptions
   /** The host triples the bundle is stowed for. */
   hosts: string[]
   /** The options resolved by the transform. */
-  transformOptions: T
+  options: T
 }
 
 /** Options resolved by a transform from those given. */
@@ -316,7 +310,7 @@ interface RPCContext<O extends object = LanguageOptions> {
    */
   role: 'client' | 'server'
   /** The options resolved by the language. */
-  options: O
+  languageOptions: O
 }
 
 /** An RPC library's support for one language. */
@@ -342,48 +336,24 @@ interface RPC {
   languages: Record<string, RPCLanguage<any>>
 }
 
-/** Options for `stow()`. */
-interface StowOptions extends Omit<PackOptions, 'offload' | 'linked' | 'resolve'> {
+/** Options shared by `stow()` and `stow.link()`, which shape the module graphs. */
+interface GraphOptions extends Pick<PackOptions, 'builtins' | 'imports' | 'defer' | 'aliases'> {
   /** The language of the harness (or its name). Defaults to `javascript`. */
   language?: Language<any> | LanguageName
   /** The options given to the language, such as `{ module: 'cjs' }` for `javascript`. */
   languageOptions?: LanguageOptions
   /** The options given to the target. */
   targetOptions?: TargetOptions
-  /** The RPC library (or its name) to bind in the harness. */
-  client?: RPC | RPCName
   /** The RPC library (or its name) to bind in the bundle's entry shim. */
   server?: RPC | RPCName
-  /** Whether to compress the modules of the bundle. Defaults to `true`. */
-  compress?: boolean
+  /** The hosts to stow for, which must be supported by the target. Defaults to all of them. */
+  hosts?: string[]
   /**
-   * The transforms (or their names) to apply to the bundle, in order, before its modules are lowered
-   * and compressed.
+   * The transforms to apply to the bundle, in order, before its modules are lowered and compressed.
    */
-  transforms?: (Transform<any> | string)[]
+  transforms?: Transform<any>[]
   /** The options given to the transforms, keyed by the name of each transform. */
   transformOptions?: Record<string, TransformOptions>
-  /**
-   * Resolve a target name to a `Target`, overriding the default target resolution.
-   * @param name - The target name to resolve to a `Target`.
-   */
-  resolveTarget?(name: string): Target<any>
-  /**
-   * Resolve an RPC name to an `RPC`, overriding the default RPC resolution.
-   * @param name - The RPC name to resolve to an `RPC`.
-   */
-  resolveRPC?(name: string): RPC
-  /**
-   * Resolve a transform name to a `Transform`. There are no built-in transforms, so every name is
-   * resolved through it.
-   * @param name - The transform name to resolve to a `Transform`.
-   */
-  resolveTransform?(name: string): Transform<any>
-  /**
-   * Resolve a language name to a `Language`, overriding the default language resolution.
-   * @param name - The language name to resolve to a `Language`.
-   */
-  resolveLanguage?(name: string): Language<any>
   /**
    * Read the source of the module at `url`, or `null` if there is none, such as to stow modules
    * that aren't written to disk. Defaults to reading the file.
@@ -395,16 +365,46 @@ interface StowOptions extends Omit<PackOptions, 'offload' | 'linked' | 'resolve'
   resolveModule?: (url: URL) => Promise<URL>
 }
 
-/** Options for `stow.link()`, which shape the graphs as for `stow()`. */
-interface LinkOptions extends Omit<StowOptions, 'client' | 'base' | 'compress' | 'resolveRPC'> {
-  /** Resolve an RPC name to an `RPC`, for the server bound in the entry shims. */
-  resolveRPC?(name: string): RPC
+/** Options for `stow()`. */
+interface StowOptions extends GraphOptions {
+  /** The RPC library (or its name) to bind in the harness. */
+  client?: RPC | RPCName
+  /**
+   * The directory that the modules of the bundle are named relative to, as a URL or a path. Defaults
+   * to the closest directory containing every module.
+   */
+  base?: URL | string
+  /** Whether to compress the modules of the bundle. Defaults to `true`. */
+  compress?: boolean
 }
 
-/** An artifact written by `stow()`, yielded once its file has been written. */
+/** Options for `stow.link()`. */
+type LinkOptions = GraphOptions
+
+/** What a written artifact is. */
+type ArtifactType =
+  | 'harness'
+  | 'client'
+  | 'types'
+  | 'manifest'
+  | 'bundle'
+  | 'addon'
+  | 'asset'
+  | 'offloaded'
+  | 'listing'
+  | 'module'
+
+/** An artifact written by `stow()` or `stow.link()`, yielded once its file has been written. */
 interface StowArtifact {
   /** The file URL the artifact was written to. */
   url: URL
+  /**
+   * What the artifact is: the `'harness'`, the RPC `'client'`, the `'types'` of either, the
+   * package `'manifest'`, the `'bundle'`, a linked `'addon'`, an `'asset'` of a linked bundle, an
+   * `'offloaded'` addon or asset, a `'listing'` of assets or offloaded files, or the `'module'` of a
+   * package of linked addons.
+   */
+  type: ArtifactType
   /**
    * For the bundle, the directory that its modules are named relative to: the `base` option, or
    * the closest directory containing every bundled module.
@@ -415,20 +415,20 @@ interface StowArtifact {
 /**
  * Bundle the module graph rooted at `entry` for `target`, writing a harness package plus bundle to
  * `out`.
- * @param entry - The entry module to bundle, as a `file:` URL or path string.
- * @param target - The bundling target: a `Target` object, or a target name resolved to one (the
- * built-in `bare-kit`, `bare-sidecar`, and `bare-worker`, or a `bare-stow-target-<name>` package).
- * @param out - The directory to write the harness package to, as a `file:` URL or path string.
+ * @param entry - The entry module to bundle, as a URL, a `file:` URL string, or a path.
+ * @param target - The bundling target: a `Target` object, or the name of a built-in target.
+ * @param out - The directory to write the harness package to, as a URL, a `file:` URL string, or a
+ * path.
  * @param opts - Options; see [`StowOptions`](#stowoptions).
- * @returns An async generator that yields each written artifact's `url` as it is produced: any
- * addons linked into the package, the harness and its type declaration, the RPC client and its type
+ * @returns An async generator that yields each written artifact as it is produced: any addons
+ * linked into the package, the harness and its type declaration, the RPC client and its type
  * declaration, the package manifest, the bundle along with its `base`, and then any assets of a
  * linked bundle, any offloaded addon or asset files, and the listing of those files.
  * @throws The `target` argument is missing.
  * @throws The `out` argument is missing.
  * @throws A language option is unknown or invalid, or `out` is not valid as a package.
  * @throws The target or an RPC library does not support the language.
- * @throws A transform name cannot be resolved, or a transform provides no `transform()` function.
+ * @throws A transform provides no `transform()` function.
  * @throws Options are given for a transform that isn't applied, or are unknown or invalid.
  * @throws A host in `opts.hosts` is not supported by the resolved target in the language.
  */
@@ -443,21 +443,22 @@ declare namespace stow {
   /**
    * Link the addons and assets of the graphs rooted at `entries` into a package at `out`, once for
    * an application. The language lays out the package and the target adds what loads the addons.
-   * @param entries - The entry modules of the graphs, as `file:` URLs or path strings.
-   * @param target - The target the graphs are stowed for, or its name.
-   * @param out - The directory to write the package to, as a `file:` URL or path string.
-   * @param opts - Options; see [`LinkOptions`](#linkoptions).
-   * @returns An async generator that yields the `url` of each linked addon and asset, and then of the
-   * module and manifest of the package.
-   * @throws `entries` is empty, or the `target` or `out` argument is missing.
+   * @param entries - The entry modules of the graphs, each as a URL, a `file:` URL string, or a path.
+   * @param target - The target the graphs are stowed for, or the name of a built-in target.
+   * @param out - The directory to write the package to, as a URL, a `file:` URL string, or a path.
+   * @param opts - Options; see [`LinkOptions`](#linkoptions). Pass the same as to `stow()` for each
+   * graph.
+   * @returns An async generator that yields each linked addon and asset, and then the module and
+   * manifest of the package.
+   * @throws `entries` is not a non-empty array, or the `target` or `out` argument is missing.
    * @throws The target does not link addons, or does not support linking for the language.
    * @throws The language does not support linked addons or assets.
    * @throws Two different assets would link to the same path.
-   * @throws A transform name cannot be resolved, or a transform provides no `transform()` function.
+   * @throws A transform provides no `transform()` function.
    * @throws Options are given for a transform that isn't applied, or are unknown or invalid.
    */
   export function link(
-    entries: URL | string | (URL | string)[],
+    entries: (URL | string)[],
     target: Target<any> | TargetName,
     out: URL | string,
     opts?: LinkOptions
@@ -485,9 +486,10 @@ declare namespace stow {
     type TargetResolveContext,
     type TargetLinkContext,
     type TargetOptions,
+    type TargetProfile,
     type Linked,
+    type GraphOptions,
     type LinkOptions,
-    type Resolvable,
     type RPC,
     type RPCName,
     type RPCContext,
@@ -496,7 +498,8 @@ declare namespace stow {
     type Transform,
     type TransformContext,
     type TransformOptions,
-    type StowArtifact
+    type StowArtifact,
+    type ArtifactType
   }
 }
 

@@ -23,6 +23,7 @@ test('language javascript rejects unknown and invalid options', (t) => {
 test('language javascript lays the harness out as a package', (t) => {
   t.alike(javascript.layout(new URL('file:///app/out/javascript-sidecar/')), {
     harness: new URL('file:///app/out/javascript-sidecar/index.js'),
+    client: new URL('file:///app/out/javascript-sidecar/client.js'),
     name: 'javascript-sidecar',
     manifest: new URL('file:///app/out/javascript-sidecar/package.json')
   })
@@ -33,14 +34,6 @@ test('language javascript rejects an output that is not a valid package name', (
     () => javascript.layout(new URL('file:///app/out/Javascript-Sidecar/')),
     /not a valid package name/
   )
-})
-
-test('language javascript names siblings and type declarations as modules', (t) => {
-  t.is(
-    javascript.sibling(new URL('file:///app/core/index.js'), 'client').href,
-    'file:///app/core/client.js'
-  )
-  t.is(javascript.types(new URL('file:///app/core/client.js')).href, 'file:///app/core/client.d.ts')
 })
 
 test('language javascript references siblings relatively', (t) => {
@@ -71,9 +64,14 @@ test('language javascript writes the dependencies and module system into the man
   )
 })
 
+test('language javascript names type declarations after their module', (t) => {
+  t.is(javascript.types(new URL('file:///app/core/client.js')).href, 'file:///app/core/client.d.ts')
+})
+
 test('language python lays the harness out as a package', (t) => {
   t.alike(python.layout(new URL('file:///app/out/python-sidecar/')), {
     harness: new URL('file:///app/out/python-sidecar/python_sidecar/__init__.py'),
+    client: new URL('file:///app/out/python-sidecar/python_sidecar/client.py'),
     name: 'python_sidecar',
     manifest: new URL('file:///app/out/python-sidecar/pyproject.toml')
   })
@@ -83,13 +81,6 @@ test('language python rejects an output that is not a valid package name', (t) =
   t.exception(
     () => python.layout(new URL('file:///app/out/python-sidecar!/')),
     /not a valid Python package name/
-  )
-})
-
-test('language python names siblings as modules', (t) => {
-  t.is(
-    python.sibling(new URL('file:///app/core/__init__.py'), 'client').href,
-    'file:///app/core/client.py'
   )
 })
 
@@ -120,6 +111,7 @@ test('language python writes the dependencies and bundle into the manifest', (t)
 test('language swift lays the harness out as a package', (t) => {
   t.alike(swift.layout(new URL('file:///app/out/swift-sidecar/')), {
     harness: new URL('file:///app/out/swift-sidecar/Sources/SwiftSidecar/Harness.swift'),
+    client: new URL('file:///app/out/swift-sidecar/Sources/SwiftSidecar/Client.swift'),
     name: 'SwiftSidecar',
     manifest: new URL('file:///app/out/swift-sidecar/Package.swift'),
     addons: new URL('file:///app/out/swift-sidecar/Frameworks/'),
@@ -131,13 +123,6 @@ test('language swift rejects an output that is not a valid module name', (t) => 
   t.exception(
     () => swift.layout(new URL('file:///app/out/swift-sidecar!/')),
     /not a valid Swift module name/
-  )
-})
-
-test('language swift names siblings as source files', (t) => {
-  t.is(
-    swift.sibling(new URL('file:///app/Sources/Core/Harness.swift'), 'client').href,
-    'file:///app/Sources/Core/Client.swift'
   )
 })
 
@@ -207,6 +192,7 @@ test('language kotlin accepts a platform', (t) => {
 test('language kotlin lays the harness out as a module', (t) => {
   t.alike(kotlin.layout(new URL('file:///app/core/'), { package: 'com.example.core' }), {
     harness: new URL('file:///app/core/src/main/kotlin/com/example/core/Harness.kt'),
+    client: new URL('file:///app/core/src/main/kotlin/com/example/core/Client.kt'),
     artifacts: new URL('file:///app/core/src/main/assets/com/example/core/'),
     name: 'com.example.core',
     manifest: new URL('file:///app/core/build.gradle'),
@@ -220,18 +206,12 @@ test('language kotlin lays the harness out as a jvm module', (t) => {
     kotlin.layout(new URL('file:///app/core/'), { package: 'com.example.core', platform: 'jvm' }),
     {
       harness: new URL('file:///app/core/src/main/kotlin/com/example/core/Harness.kt'),
+      client: new URL('file:///app/core/src/main/kotlin/com/example/core/Client.kt'),
       artifacts: new URL('file:///app/core/src/main/resources/com/example/core/'),
       name: 'com.example.core',
       manifest: new URL('file:///app/core/build.gradle'),
       listing: true
     }
-  )
-})
-
-test('language kotlin names siblings as source files', (t) => {
-  t.is(
-    kotlin.sibling(new URL('file:///app/core/src/main/kotlin/Harness.kt'), 'client').href,
-    'file:///app/core/src/main/kotlin/Client.kt'
   )
 })
 
@@ -302,13 +282,6 @@ test('language kotlin declares linked addons and their classes', (t) => {
 
 test('language accepts a language provider object', (t) => {
   t.is(languages(javascript), javascript)
-})
-
-test('language resolves an unknown language through resolve', (t) => {
-  t.is(
-    languages('something-else', () => javascript),
-    javascript
-  )
 })
 
 test('language throws for unknown language', (t) => {
