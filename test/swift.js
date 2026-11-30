@@ -15,14 +15,19 @@ test('swift harness package for a bundle without rpc', async (t) => {
   const written = await build(dir, 'swift-sidecar')
 
   t.alike(written, [
-    { url: new URL('out/swift-sidecar/Sources/SwiftSidecar/Harness.swift', dir) },
-    { url: new URL('out/swift-sidecar/Package.swift', dir) },
-    { url: new URL('out/swift-sidecar/Sources/SwiftSidecar/index.bundle', dir), base: root },
+    { url: new URL('out/swift-sidecar/Sources/SwiftSidecar/Harness.swift', dir), type: 'harness' },
+    { url: new URL('out/swift-sidecar/Package.swift', dir), type: 'manifest' },
+    {
+      url: new URL('out/swift-sidecar/Sources/SwiftSidecar/index.bundle', dir),
+      type: 'bundle',
+      base: root
+    },
     ...sidecar.hosts.map((host) => ({
       url: new URL(
         `out/swift-sidecar/Sources/SwiftSidecar/index.bundle.d/node_modules/bare-signals/prebuilds/${host}/bare-signals.bare`,
         dir
-      )
+      ),
+      type: 'offloaded'
     }))
   ])
 
@@ -46,10 +51,14 @@ test('swift harness package for a bundle with rpc', async (t) => {
   const written = await build(dir, 'swift-sidecar', { client: 'bare-rpc', server: 'bare-rpc' })
 
   t.alike(written.slice(0, 4), [
-    { url: new URL('out/swift-sidecar/Sources/SwiftSidecar/Harness.swift', dir) },
-    { url: new URL('out/swift-sidecar/Sources/SwiftSidecar/Client.swift', dir) },
-    { url: new URL('out/swift-sidecar/Package.swift', dir) },
-    { url: new URL('out/swift-sidecar/Sources/SwiftSidecar/index.bundle', dir), base: root }
+    { url: new URL('out/swift-sidecar/Sources/SwiftSidecar/Harness.swift', dir), type: 'harness' },
+    { url: new URL('out/swift-sidecar/Sources/SwiftSidecar/Client.swift', dir), type: 'client' },
+    { url: new URL('out/swift-sidecar/Package.swift', dir), type: 'manifest' },
+    {
+      url: new URL('out/swift-sidecar/Sources/SwiftSidecar/index.bundle', dir),
+      type: 'bundle',
+      base: root
+    }
   ])
 
   t.ok(
@@ -84,9 +93,9 @@ test('swift harness package for a bundle on bare-kit', async (t) => {
   const written = await build(dir, 'swift-kit', { target: 'bare-kit' })
 
   t.alike(written, [
-    { url: new URL('out/swift-kit/Sources/SwiftKit/Harness.swift', dir) },
-    { url: new URL('out/swift-kit/Package.swift', dir) },
-    { url: new URL('out/swift-kit/Sources/SwiftKit/index.bundle', dir), base: root }
+    { url: new URL('out/swift-kit/Sources/SwiftKit/Harness.swift', dir), type: 'harness' },
+    { url: new URL('out/swift-kit/Package.swift', dir), type: 'manifest' },
+    { url: new URL('out/swift-kit/Sources/SwiftKit/index.bundle', dir), type: 'bundle', base: root }
   ])
 
   t.ok(read(dir, 'out/swift-kit/Sources/SwiftKit/Harness.swift').includes('import BareKit'))

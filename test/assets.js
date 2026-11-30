@@ -16,9 +16,13 @@ test('stow writes the assets of a linked bundle next to it', async (t) => {
   )
 
   t.alike(written.slice(-3), [
-    { url: new URL('out/swift-kit/Sources/SwiftKit/index.bundle', dir), base: root },
-    { url: new URL('out/swift-kit/Sources/SwiftKit/index/greeting.txt', dir) },
-    { url: new URL('out/swift-kit/Sources/SwiftKit/index.assets', dir) }
+    {
+      url: new URL('out/swift-kit/Sources/SwiftKit/index.bundle', dir),
+      type: 'bundle',
+      base: root
+    },
+    { url: new URL('out/swift-kit/Sources/SwiftKit/index/greeting.txt', dir), type: 'asset' },
+    { url: new URL('out/swift-kit/Sources/SwiftKit/index.assets', dir), type: 'listing' }
   ])
 
   t.is(read(dir, 'out/swift-kit/Sources/SwiftKit/index.assets'), '/greeting.txt\n')
@@ -47,8 +51,14 @@ test('stow writes the assets of a linked bundle as assets for kotlin', async (t)
   )
 
   t.alike(written.slice(-2), [
-    { url: new URL('out/kotlin-kit/src/main/assets/to/holepunch/assets/index/greeting.txt', dir) },
-    { url: new URL('out/kotlin-kit/src/main/assets/to/holepunch/assets/index.assets', dir) }
+    {
+      url: new URL('out/kotlin-kit/src/main/assets/to/holepunch/assets/index/greeting.txt', dir),
+      type: 'asset'
+    },
+    {
+      url: new URL('out/kotlin-kit/src/main/assets/to/holepunch/assets/index.assets', dir),
+      type: 'listing'
+    }
   ])
 
   t.ok(
@@ -70,6 +80,7 @@ test('stow leaves the assets of a linked bundle to the application', async (t) =
 
   t.alike(written.at(-1), {
     url: new URL('out/swift-kit-app/Sources/SwiftKitApp/index.bundle', dir),
+    type: 'bundle',
     base: root
   })
 
@@ -99,9 +110,9 @@ test('link writes the assets of several graphs once', async (t) => {
   )
 
   t.alike(written.slice(0, 3), [
-    { url: new URL('out/link-swift/BareKitAddons/bare-stow/dir/other.txt', dir) },
-    { url: new URL('out/link-swift/BareKitAddons/bare-stow/greeting.txt', dir) },
-    { url: new URL('out/link-swift/BareKitAddons/bare-stow.assets', dir) }
+    { url: new URL('out/link-swift/BareKitAddons/bare-stow/dir/other.txt', dir), type: 'asset' },
+    { url: new URL('out/link-swift/BareKitAddons/bare-stow/greeting.txt', dir), type: 'asset' },
+    { url: new URL('out/link-swift/BareKitAddons/bare-stow.assets', dir), type: 'listing' }
   ])
 
   t.is(

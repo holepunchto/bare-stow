@@ -1,9 +1,11 @@
 #!/usr/bin/env node
 const path = require('path')
-const { pathToFileURL } = require('url')
 const { command, flag, arg, rest, summary } = require('paparam')
 const pkg = require('./package')
 const stow = require('.')
+const targets = require('./lib/target')
+const languages = require('./lib/language')
+const rpcs = require('./lib/rpc')
 
 const flags = {
   target: () =>
@@ -62,25 +64,13 @@ const link = command(
   flags.host(),
   async (cmd) => {
     const entries = cmd.rest || []
-    const { target, language, server, out, transform: transforms, defer, host: hosts } = cmd.flags
+    const { target, out } = cmd.flags
 
     if (!target) throw new Error('--target is required')
     if (!out) throw new Error('--out is required')
     if (entries.length === 0) throw new Error('<entry...> is required')
 
-    for await (const _ of stow.link(
-      entries.map((entry) => pathToFileURL(entry)),
-      target,
-      pathToFileURL(out),
-      {
-        ...common(cmd.flags),
-        language,
-        server,
-        hosts,
-        transforms,
-        defer
-      }
-    )) {
+    for await (const _ of stow.link(entries, resolveTarget(target), out, common(cmd.flags))) {
       //
     }
   }
@@ -113,34 +103,16 @@ const pack = command(
   flags.host(),
   async (cmd) => {
     const { entry } = cmd.args
-    let {
-      target,
-      language,
-      client,
-      server,
-      base,
-      out,
-      compress,
-      transform: transforms,
-      defer,
-      host: hosts
-    } = cmd.flags
+    const { target, client, base, out, compress } = cmd.flags
 
     if (!target) throw new Error('--target is required')
     if (!out) throw new Error('--out is required')
 
-    if (base) base = pathToFileURL(path.resolve(base) + '/')
-
-    for await (const _ of stow(pathToFileURL(entry), target, pathToFileURL(out), {
+    for await (const _ of stow(entry, resolveTarget(target), out, {
       ...common(cmd.flags),
-      language,
-      client,
-      server,
+      client: client && resolveRPC(client),
       base,
-      hosts,
-      compress,
-      transforms,
-      defer
+      compress
     })) {
       //
     }
@@ -150,15 +122,16 @@ const pack = command(
 // The options shared by pack and link.
 function common(flags) {
   return {
+    language: flags.language && resolveLanguage(flags.language),
     languageOptions: keyValues('--language-option', flags.languageOption),
     targetOptions: keyValues('--target-option', flags.targetOption),
+    server: flags.server && resolveRPC(flags.server),
+    hosts: flags.host,
+    transforms: flags.transform?.map(resolveTransform),
     transformOptions: keyValues('--transform-option', flags.transformOption),
     builtins: load(flags.builtins),
     imports: load(flags.imports),
-    resolveTarget,
-    resolveRPC,
-    resolveTransform,
-    resolveLanguage
+    defer: flags.defer
   }
 }
 
@@ -203,29 +176,29 @@ function load(file) {
   return 'default' in value ? value.default : value
 }
 
-// Built-in names are resolved by bare-stow itself; any other name is loaded
-// from its `bare-stow-target-<name>`, `bare-stow-rpc-<name>`, or
-// `bare-stow-language-<name>` package, or as a full module specifier, resolved
-// from the working directory. Transforms have no built-in names and resolve
-// from `bare-stow-transform-<name>` packages the same way.
+// Built-in names are passed on as is; any other name is loaded from its
+// `bare-stow-<kind>-<name>` package, or as a full module specifier, resolved
+// from the working directory. Transforms have no built-in names.
 
 function resolveTarget(name) {
-  return resolveProvider('bare-stow-target', name)
+  return resolveProvider('bare-stow-target', targets.names, name)
 }
 
 function resolveRPC(name) {
-  return resolveProvider('bare-stow-rpc', name)
+  return resolveProvider('bare-stow-rpc', rpcs.names, name)
 }
 
 function resolveLanguage(name) {
-  return resolveProvider('bare-stow-language', name)
+  return resolveProvider('bare-stow-language', languages.names, name)
 }
 
 function resolveTransform(name) {
-  return resolveProvider('bare-stow-transform', name)
+  return resolveProvider('bare-stow-transform', [], name)
 }
 
-function resolveProvider(prefix, name) {
+function resolveProvider(prefix, builtins, name) {
+  if (builtins.includes(name)) return name
+
   for (const specifier of [`${prefix}-${name}`, name]) {
     try {
       return require(require.resolve(specifier, { paths: [process.cwd()] }))

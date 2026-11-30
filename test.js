@@ -26,10 +26,10 @@ test('stow writes the harness package and bundle', async (t) => {
   const dir = new URL('basic/', fixtures)
 
   t.alike(await artifacts(new URL('core.js', dir), new URL('out/javascript-sidecar', dir)), [
-    { url: new URL('out/javascript-sidecar/index.js', dir) },
-    { url: new URL('out/javascript-sidecar/index.d.ts', dir) },
-    { url: new URL('out/javascript-sidecar/package.json', dir) },
-    { url: new URL('out/javascript-sidecar/index.bundle', dir), base: root },
+    { url: new URL('out/javascript-sidecar/index.js', dir), type: 'harness' },
+    { url: new URL('out/javascript-sidecar/index.d.ts', dir), type: 'types' },
+    { url: new URL('out/javascript-sidecar/package.json', dir), type: 'manifest' },
+    { url: new URL('out/javascript-sidecar/index.bundle', dir), type: 'bundle', base: root },
     ...prebuilds(dir)
   ])
 })
@@ -38,10 +38,10 @@ test('stow strips types from a TypeScript entry', async (t) => {
   const dir = new URL('typescript/', fixtures)
 
   t.alike(await artifacts(new URL('core.ts', dir), new URL('out/javascript-sidecar', dir)), [
-    { url: new URL('out/javascript-sidecar/index.js', dir) },
-    { url: new URL('out/javascript-sidecar/index.d.ts', dir) },
-    { url: new URL('out/javascript-sidecar/package.json', dir) },
-    { url: new URL('out/javascript-sidecar/index.bundle', dir), base: root },
+    { url: new URL('out/javascript-sidecar/index.js', dir), type: 'harness' },
+    { url: new URL('out/javascript-sidecar/index.d.ts', dir), type: 'types' },
+    { url: new URL('out/javascript-sidecar/package.json', dir), type: 'manifest' },
+    { url: new URL('out/javascript-sidecar/index.bundle', dir), type: 'bundle', base: root },
     ...prebuilds(dir)
   ])
 })
@@ -75,7 +75,9 @@ test('stow lets a target pin options over those given', async (t) => {
 
   const target = {
     ...sidecar,
-    languages: { javascript: { ...sidecar.languages.javascript, options: { module: 'cjs' } } }
+    languages: {
+      javascript: { ...sidecar.languages.javascript, languageOptions: { module: 'cjs' } }
+    }
   }
 
   await artifacts(new URL('core.js', dir), new URL('out/javascript-sidecar', dir), {
@@ -148,12 +150,12 @@ test('stow writes the rpc client next to the harness', async (t) => {
   })
 
   t.alike(written.slice(0, 6), [
-    { url: new URL('out/javascript-sidecar/index.js', dir) },
-    { url: new URL('out/javascript-sidecar/index.d.ts', dir) },
-    { url: new URL('out/javascript-sidecar/client.js', dir) },
-    { url: new URL('out/javascript-sidecar/client.d.ts', dir) },
-    { url: new URL('out/javascript-sidecar/package.json', dir) },
-    { url: new URL('out/javascript-sidecar/index.bundle', dir), base: root }
+    { url: new URL('out/javascript-sidecar/index.js', dir), type: 'harness' },
+    { url: new URL('out/javascript-sidecar/index.d.ts', dir), type: 'types' },
+    { url: new URL('out/javascript-sidecar/client.js', dir), type: 'client' },
+    { url: new URL('out/javascript-sidecar/client.d.ts', dir), type: 'types' },
+    { url: new URL('out/javascript-sidecar/package.json', dir), type: 'manifest' },
+    { url: new URL('out/javascript-sidecar/index.bundle', dir), type: 'bundle', base: root }
   ])
 
   t.ok(
@@ -268,10 +270,10 @@ test('stow applies transforms in order before lowering and compressing the bundl
   t.alike(contexts[0], {
     target: 'bare-sidecar',
     language: 'javascript',
-    options: { module: 'esm' },
+    languageOptions: { module: 'esm' },
     targetOptions: {},
     hosts: sidecar.hosts,
-    transformOptions: {}
+    options: {}
   })
 })
 
@@ -285,10 +287,10 @@ test('stow passes each transform the options given for it', async (t) => {
 
       return { text }
     },
-    transform(bundle, { transformOptions }) {
+    transform(bundle, { options }) {
       for (const key of bundle.keys()) {
         if (key.endsWith('/virtual.js')) {
-          bundle.write(key, bundle.read(key) + `module.exports.text = '${transformOptions.text}'\n`)
+          bundle.write(key, bundle.read(key) + `module.exports.text = '${options.text}'\n`)
         }
       }
 
@@ -325,18 +327,8 @@ test('stow passes each transform the options given for it', async (t) => {
   )
 })
 
-test('stow resolves transform names through the given function', async (t) => {
+test('stow throws for transforms that are not transform objects', async (t) => {
   const source = 'module.exports = function start() {}\n'
-  const empty = { name: 'empty', transform: (bundle) => bundle }
-
-  t.is(
-    await stowVirtual(source, {
-      compress: false,
-      transforms: ['empty'],
-      resolveTransform: (name) => (name === 'empty' ? empty : null)
-    }),
-    source
-  )
 
   await t.exception(stowVirtual(source, { transforms: ['empty'] }), /Unknown transform 'empty'/)
   await t.exception(
@@ -360,12 +352,15 @@ test('stow defaults base to the closest directory containing every module', asyn
   const dir = new URL('reroot/app/', fixtures)
 
   t.alike(await artifacts(new URL('core.js', dir), new URL('out/javascript-sidecar', dir)), [
-    { url: new URL('out/javascript-sidecar/index.js', dir) },
-    { url: new URL('out/javascript-sidecar/index.d.ts', dir) },
-    { url: new URL('out/javascript-sidecar/package.json', dir) },
-    { url: new URL('out/javascript-sidecar/index.bundle', dir), base: root },
+    { url: new URL('out/javascript-sidecar/index.js', dir), type: 'harness' },
+    { url: new URL('out/javascript-sidecar/index.d.ts', dir), type: 'types' },
+    { url: new URL('out/javascript-sidecar/package.json', dir), type: 'manifest' },
+    { url: new URL('out/javascript-sidecar/index.bundle', dir), type: 'bundle', base: root },
     ...prebuilds(dir),
-    { url: new URL('out/javascript-sidecar/index.bundle.d/node_modules/dummy/asset.txt', dir) }
+    {
+      url: new URL('out/javascript-sidecar/index.bundle.d/node_modules/dummy/asset.txt', dir),
+      type: 'offloaded'
+    }
   ])
 
   const bundle = Bundle.from(
@@ -399,8 +394,8 @@ test('stow accepts a language provider object', async (t) => {
   })
 
   t.alike(written.slice(0, 2), [
-    { url: new URL('out/javascript-sidecar/index.js', dir) },
-    { url: new URL('out/javascript-sidecar/index.d.ts', dir) }
+    { url: new URL('out/javascript-sidecar/index.js', dir), type: 'harness' },
+    { url: new URL('out/javascript-sidecar/index.d.ts', dir), type: 'types' }
   ])
 })
 
@@ -435,7 +430,7 @@ test('stow throws for a language the rpc client does not support', async (t) => 
 test('stow throws for a linked target in a language without addons', async (t) => {
   const dir = new URL('basic/', fixtures)
 
-  const target = { ...sidecar, linked: true }
+  const target = { ...sidecar, linked: 'package' }
 
   await t.exception(
     artifacts(new URL('core.js', dir), new URL('out/javascript-sidecar', dir), { target }),
@@ -452,6 +447,22 @@ test('stow throws for host not supported by target', async (t) => {
     }),
     /Host 'ios-arm64' is not supported by target 'bare-sidecar'/
   )
+})
+
+test('stow accepts paths for the entry, base, and output', async (t) => {
+  const dir = path.join(__dirname, 'test/fixtures/basic')
+
+  const written = await artifacts(
+    path.join(dir, 'core.js'),
+    path.join(dir, 'out/javascript-sidecar-paths'),
+    { base: __dirname }
+  )
+
+  const { url, type, base } = written[3]
+
+  t.is(url.href, pathToFileURL(path.join(dir, 'out/javascript-sidecar-paths/index.bundle')).href)
+  t.is(type, 'bundle')
+  t.is(base.href, root.href)
 })
 
 async function artifacts(entry, out, opts = {}) {
@@ -502,6 +513,7 @@ function prebuilds(dir, hosts = sidecar.hosts) {
     url: new URL(
       `out/javascript-sidecar/index.bundle.d/node_modules/bare-signals/prebuilds/${host}/bare-signals.bare`,
       dir
-    )
+    ),
+    type: 'offloaded'
   }))
 }

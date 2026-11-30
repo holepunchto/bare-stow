@@ -37,7 +37,7 @@ test('harness bare-sidecar as python', (t) => {
   const { source, dependencies } = targets('bare-sidecar').languages.python.generate({
     bundle: 'index.bundle',
     client: null,
-    options: {}
+    languageOptions: {}
   })
 
   t.snapshot(source, 'harness')
@@ -48,7 +48,7 @@ test('harness bare-sidecar as python with client', (t) => {
   const { source } = targets('bare-sidecar').languages.python.generate({
     bundle: 'index.bundle',
     client: '.client',
-    options: {}
+    languageOptions: {}
   })
 
   t.snapshot(source, 'harness')
@@ -58,7 +58,7 @@ test('harness bare-sidecar as swift', (t) => {
   const { source, dependencies } = targets('bare-sidecar').languages.swift.generate({
     bundle: 'index.bundle',
     client: null,
-    options: {}
+    languageOptions: {}
   })
 
   t.snapshot(source, 'harness')
@@ -69,7 +69,7 @@ test('harness bare-sidecar as swift with client', (t) => {
   const { source } = targets('bare-sidecar').languages.swift.generate({
     bundle: 'index.bundle',
     client: 'Client.swift',
-    options: {}
+    languageOptions: {}
   })
 
   t.snapshot(source, 'harness')
@@ -79,7 +79,7 @@ test('harness bare-kit as swift', (t) => {
   const { source, dependencies } = targets('bare-kit').languages.swift.generate({
     bundle: 'index.bundle',
     client: null,
-    options: {}
+    languageOptions: {}
   })
 
   t.snapshot(source, 'harness')
@@ -90,7 +90,7 @@ test('harness bare-kit as swift with client', (t) => {
   const { source } = targets('bare-kit').languages.swift.generate({
     bundle: 'index.bundle',
     client: 'Client.swift',
-    options: {}
+    languageOptions: {}
   })
 
   t.snapshot(source, 'harness')
@@ -100,7 +100,7 @@ test('harness bare-kit as kotlin', (t) => {
   const { source, dependencies } = targets('bare-kit').languages.kotlin.generate({
     bundle: 'com/example/core/index.bundle',
     client: null,
-    options: { package: 'com.example.core' }
+    languageOptions: { package: 'com.example.core' }
   })
 
   t.snapshot(source, 'harness')
@@ -114,7 +114,7 @@ test('harness bare-kit as kotlin on the jvm', (t) => {
   const { source } = targets('bare-kit').languages.kotlin.generate({
     bundle: 'com/example/core/index.bundle',
     client: null,
-    options: { package: 'com.example.core', platform: 'jvm' }
+    languageOptions: { package: 'com.example.core', platform: 'jvm' }
   })
 
   t.snapshot(source, 'harness')
@@ -124,26 +124,6 @@ test('harness accepts a target provider object', (t) => {
   const provided = targets('bare-sidecar')
 
   t.is(targets(provided), provided)
-})
-
-test('harness resolves an unknown target through resolve', (t) => {
-  const provided = targets('bare-sidecar')
-
-  t.is(
-    targets('something-else', () => provided),
-    provided
-  )
-})
-
-test('harness prefers the built-in registry over resolve', (t) => {
-  let called = false
-
-  const target = targets('bare-sidecar', () => {
-    called = true
-  })
-
-  t.is(target.name, 'bare-sidecar')
-  t.absent(called)
 })
 
 test('harness throws for unknown target', (t) => {
@@ -162,45 +142,65 @@ test('harness throws for a target language without generate()', (t) => {
 })
 
 test('harness throws for a target provider without isolation', (t) => {
-  t.exception(() => targets.resolve({ hosts: [] }, context), /isolation/)
-  t.exception(() => targets.resolve({ isolation: 'fiber', hosts: [] }, context), /isolation/)
+  t.exception(() => targets.profile({ hosts: [] }, context), /isolation/)
+  t.exception(() => targets.profile({ isolation: 'fiber', hosts: [] }, context), /isolation/)
 })
 
 test('harness throws for a target provider without hosts', (t) => {
-  t.exception(() => targets.resolve({ isolation: 'process' }, context), /hosts array/)
+  t.exception(() => targets.profile({ isolation: 'process' }, context), /hosts array/)
 })
 
-test('harness resolves the properties of a target from the language', (t) => {
+test('harness throws for a target provider with an invalid linked or format', (t) => {
+  const target = { isolation: 'process', hosts: [] }
+
+  t.exception(() => targets.profile({ ...target, linked: true }, context), /linked/)
+  t.exception(() => targets.profile({ ...target, format: 'bundle.js' }, context), /format/)
+})
+
+test('harness resolves the profile of a target from the language and options', (t) => {
   const target = {
     name: 'resolved',
-    isolation: ({ language }) => (language === 'javascript' ? 'process' : 'thread'),
-    linked: false,
-    hosts: ({ options }) => [options.host],
-    languages: {}
+    isolation: 'thread',
+    hosts: ['darwin-arm64'],
+    languages: {},
+    resolve: ({ language, languageOptions, options }) => ({
+      isolation: language === 'javascript' ? 'process' : 'thread',
+      hosts: [languageOptions.host],
+      format: options.format
+    })
   }
 
-  t.alike(targets.resolve(target, { language: 'javascript', options: { host: 'linux-x64' } }), {
-    ...target,
-    isolation: 'process',
-    linking: 'package',
-    syntax: 'esnext',
-    modules: 'esm',
-    hosts: ['linux-x64']
-  })
+  t.alike(
+    targets.profile(target, {
+      language: 'javascript',
+      languageOptions: { host: 'linux-x64' },
+      options: { format: 'bundle.mjs' }
+    }),
+    {
+      name: 'resolved',
+      isolation: 'process',
+      linked: false,
+      offload: false,
+      format: 'bundle.mjs',
+      syntax: 'esnext',
+      modules: 'esm',
+      hosts: ['linux-x64']
+    }
+  )
 })
 
 test('harness bare-kit supports hosts by language', (t) => {
   const target = targets('bare-kit')
 
-  const targetOptions = targets.options(target)
+  const options = target.options()
 
-  t.alike(targets.resolve(target, { language: 'kotlin', options: {}, targetOptions }).hosts, [
+  t.alike(targets.profile(target, { language: 'kotlin', languageOptions: {}, options }).hosts, [
     'android-arm64',
     'android-arm',
     'android-x64',
     'android-ia32'
   ])
-  t.alike(targets.resolve(target, { language: 'swift', options: {}, targetOptions }).hosts, [
+  t.alike(targets.profile(target, { language: 'swift', languageOptions: {}, options }).hosts, [
     'darwin-arm64',
     'darwin-x64',
     'ios-arm64',
@@ -212,15 +212,15 @@ test('harness bare-kit supports hosts by language', (t) => {
 test('harness bare-kit offloads addons and assets on the jvm', (t) => {
   const target = targets('bare-kit')
 
-  const resolved = targets.resolve(target, {
+  const profile = targets.profile(target, {
     language: 'kotlin',
-    options: { platform: 'jvm' },
-    targetOptions: targets.options(target)
+    languageOptions: { platform: 'jvm' },
+    options: target.options()
   })
 
-  t.is(resolved.linked, false)
-  t.is(resolved.offload, true)
-  t.alike(resolved.hosts, [
+  t.is(profile.linked, false)
+  t.is(profile.offload, true)
+  t.alike(profile.hosts, [
     'darwin-arm64',
     'darwin-x64',
     'linux-arm64',
@@ -235,22 +235,22 @@ test('harness bare-kit leaves no linking to the app on the jvm', (t) => {
 
   t.exception(
     () =>
-      targets.resolve(target, {
+      targets.profile(target, {
         language: 'kotlin',
-        options: { platform: 'jvm' },
-        targetOptions: targets.options(target, { linking: 'app' })
+        languageOptions: { platform: 'jvm' },
+        options: target.options({ linking: 'app' })
       }),
     /Option 'linking' must be 'package' for the JVM/
   )
 })
 
-const context = { language: 'javascript', options: {} }
+const context = { language: 'javascript', languageOptions: {}, options: {} }
 
-function snapshot(t, target, options, client = null) {
+function snapshot(t, target, languageOptions, client = null) {
   const { source, types } = target.languages.javascript.generate({
     bundle: './index.bundle',
     client,
-    options
+    languageOptions
   })
 
   t.snapshot(source, 'harness')

@@ -1,4 +1,4 @@
-module.exports = function start(ipc) {
+module.exports = function start({ ipc }) {
   return async function () {
     await new Promise((resolve) => setTimeout(resolve, 50))
 
