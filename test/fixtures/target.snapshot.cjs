@@ -8,7 +8,7 @@ const bundle = require.resolve("./index.bundle")
 module.exports = { start, connect }
 
 async function start({ timeout, grace, ...opts } = {}) {
-  const sidecar = new Sidecar(bundle, { stdio: 'inherit', ...opts })
+  const sidecar = new Sidecar(bundle, opts)
 
   return await connect(sidecar, { timeout, grace })
 }
@@ -41,7 +41,7 @@ const bundle = require.resolve("./index.bundle")
 module.exports = { start, connect }
 
 async function start({ timeout, grace, handlers, ...opts } = {}) {
-  const sidecar = new Sidecar(bundle, { stdio: 'inherit', ...opts })
+  const sidecar = new Sidecar(bundle, opts)
 
   return await connect(sidecar, { timeout, grace, handlers })
 }
@@ -73,7 +73,7 @@ import stow from 'bare-stow-host'
 const bundle = new URL(import.meta.resolve("./index.bundle"))
 
 export async function start({ timeout, grace, ...opts } = {}) {
-  const sidecar = new Sidecar(bundle, { stdio: 'inherit', ...opts })
+  const sidecar = new Sidecar(bundle, opts)
 
   return await connect(sidecar, { timeout, grace })
 }
@@ -105,7 +105,7 @@ import * as client from "./core.client.mjs"
 const bundle = new URL(import.meta.resolve("./index.bundle"))
 
 export async function start({ timeout, grace, handlers, ...opts } = {}) {
-  const sidecar = new Sidecar(bundle, { stdio: 'inherit', ...opts })
+  const sidecar = new Sidecar(bundle, opts)
 
   return await connect(sidecar, { timeout, grace, handlers })
 }

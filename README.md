@@ -64,7 +64,7 @@ const code = await ipc.terminate()
 
 The bundle imports `bare-stow-runtime`, and the RPC library if a `server` is requested, so the package containing the entry must depend on them. For `bare-rpc`, that is `bare-rpc`, which gives handlers the `signal` that aborts when the peer cancels a request.
 
-`start()` accepts `timeout`, how long to wait in milliseconds for the bundle to signal ready, and `grace`, how long a terminating bundle gets to run `stop()` and exit before it's killed. `timeout` defaults to waiting indefinitely and `grace` to 5 seconds. On Windows, a sidecar is killed along with its host, so `stop()` only runs when the host terminates it.
+`start()` accepts `timeout`, how long to wait in milliseconds for the bundle to signal ready, and `grace`, how long a terminating bundle gets to run `stop()` and exit before it's killed. `timeout` defaults to waiting indefinitely and `grace` to 5 seconds. If the host goes away without terminating a sidecar, the sidecar exits as soon as its IPC closes, without waiting for `stop()`. Only the part of `stop()` that runs before its first `await` is sure to finish, so a sidecar can't be left running without a host. On Windows, a sidecar is killed along with its host, so `stop()` only runs when the host terminates it.
 
 For `bare-sidecar` and `bare-worker`, the harness also exports `connect()`, which takes a sidecar or worker that the host started itself, such as one running a development entry with arguments, and resolves like `start()`. It accepts the same options, except those of the sidecar or worker. As the entry doesn't go through `stow()`, it attaches to the IPC itself, as described in <https://github.com/holepunchto/bare-stow-runtime>:
 
@@ -77,7 +77,7 @@ ipc.run(() => require('./core.js'), { ipc })
 ```
 
 ```js
-const sidecar = new Sidecar('./dev.js', ['--verbose'], { stdio: 'inherit' })
+const sidecar = new Sidecar('./dev.js', ['--verbose'])
 
 const { ipc } = await harness.connect(sidecar)
 ```

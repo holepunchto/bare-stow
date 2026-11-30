@@ -45,9 +45,7 @@ test('sidecar cjs harness echoes user data', async (t) => {
 test('sidecar harness connects to a sidecar started from another entry', async (t) => {
   const harness = await bundle('echo')
 
-  const sidecar = new Sidecar(fileURLToPath(new URL('echo/dev.js', fixtures)), ['--dev'], {
-    stdio: 'inherit'
-  })
+  const sidecar = new Sidecar(fileURLToPath(new URL('echo/dev.js', fixtures)), ['--dev'])
 
   const { ipc } = await harness.connect(sidecar)
 

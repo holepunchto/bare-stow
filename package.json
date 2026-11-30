@@ -71,7 +71,7 @@
   "devDependencies": {
     "bare-os": "^3.9.4",
     "bare-rpc": "^2.1.0",
-    "bare-sidecar": "^0.5.15",
+    "bare-sidecar": "^1.0.0",
     "bare-stow-host": "^0.2.0",
     "bare-stow-runtime": "^0.1.2",
     "bare-worker": "^4.5.3",

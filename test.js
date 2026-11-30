@@ -134,7 +134,7 @@ test('stow declares the dependencies of the generated modules', async (t) => {
       }
     },
     dependencies: {
-      'bare-sidecar': '^0.5.15',
+      'bare-sidecar': '^1.0.0',
       'bare-stow-host': '^0.2.0',
       'bare-rpc': '^2.1.0'
     }
