@@ -7,6 +7,38 @@
     ".": {
       "types": "./index.d.ts",
       "default": "./index.js"
+    },
+    "./language/javascript": {
+      "types": "./lib/language.d.ts",
+      "default": "./lib/language/javascript.js"
+    },
+    "./language/kotlin": {
+      "types": "./lib/language.d.ts",
+      "default": "./lib/language/kotlin.js"
+    },
+    "./language/python": {
+      "types": "./lib/language.d.ts",
+      "default": "./lib/language/python.js"
+    },
+    "./language/swift": {
+      "types": "./lib/language.d.ts",
+      "default": "./lib/language/swift.js"
+    },
+    "./target/bare-kit": {
+      "types": "./lib/target.d.ts",
+      "default": "./lib/target/bare-kit.js"
+    },
+    "./target/bare-sidecar": {
+      "types": "./lib/target.d.ts",
+      "default": "./lib/target/bare-sidecar.js"
+    },
+    "./target/bare-worker": {
+      "types": "./lib/target.d.ts",
+      "default": "./lib/target/bare-worker.js"
+    },
+    "./rpc/bare-rpc": {
+      "types": "./lib/rpc.d.ts",
+      "default": "./lib/rpc/bare-rpc.js"
     }
   },
   "imports": {
