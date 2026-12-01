@@ -4,7 +4,7 @@ const { pathToFileURL, fileURLToPath } = require('url')
 const test = require('brittle')
 const stow = require('..')
 const { version: hrtime } = require('bare-hrtime/package')
-const sidecar = require('../lib/target/bare-sidecar')
+const sidecar = require('bare-stow/target/bare-sidecar')
 
 const fixtures = pathToFileURL(path.join(__dirname, 'fixtures') + '/')
 const root = new URL('../../', fixtures)

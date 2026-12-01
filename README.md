@@ -205,6 +205,25 @@ The harness and the bundle multiplex a control channel and the user data over a 
 
 Languages, targets, RPC libraries, and transforms are providers that may live outside `bare-stow`. `stow()` and `link()` take the name of a built-in provider or a provider object, such as one loaded from <https://github.com/holepunchto/bare-stow-target-react-native>, a target for React Native. There are no built-in transforms. Targets and RPC libraries generate code for each language they list under `languages`, and providers without an entry for the language of the harness are rejected. Targets may also take options, given as `targetOptions`, and resolve the parts of their profile that depend on the language or the options with `resolve()`. Each provider receives its own options as `options` and those of the language as `languageOptions`. The server side of an RPC library is always generated as JavaScript, as the bundle runs in Bare. See `index.d.ts` for the interfaces.
 
+The built-in providers are exported as `bare-stow/<kind>/<name>`, such as `bare-stow/rpc/bare-rpc` or `bare-stow/target/bare-kit`, so a provider may build on one:
+
+```js
+const rpc = require('bare-stow/rpc/bare-rpc')
+
+const python = {
+  generate(context) {
+    const generated = rpc.languages.python.generate(context)
+
+    return { ...generated, dependencies: { ...generated.dependencies, 'my-lib': '^1.0.0' } }
+  }
+}
+
+stow(entry, 'bare-sidecar', out, {
+  language: 'python',
+  client: { ...rpc, languages: { ...rpc.languages, python } }
+})
+```
+
 ## CLI
 
 #### `bare-stow pack [flags] <entry>`
