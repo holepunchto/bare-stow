@@ -92,7 +92,7 @@
     "bare-bundle-id": "^2.0.0",
     "bare-bundle-lower": "^0.1.2",
     "bare-fs": "^4.8.4",
-    "bare-link": "^4.5.0",
+    "bare-link": "^5.0.0",
     "bare-module-traverse": "^2.7.4",
     "bare-pack": "^3.2.0",
     "bare-path": "^3.1.2",
