@@ -10,10 +10,13 @@ const prepare = require('./lib/prepare')
 const { select } = require('./lib/provider')
 
 module.exports = exports = async function* stow(entry, target, out, opts = {}) {
-  let { client, base, compress = true } = opts
+  let { client, compress = true } = opts
 
-  const setup = await prepare([entry], target, out, opts)
-  const { profile, language, harness, languageOptions, targetOptions, hosts, layout } = setup
+  if (!out) throw new Error("'out' is required")
+
+  const setup = await prepare([entry], target, opts)
+  const { profile, language, harness, languageOptions, targetOptions, hosts } = setup
+  const layout = language.layout(prepare.toURL(out, true), languageOptions)
 
   if (client) {
     client = select('RPC library', rpcs(client), language.name)
@@ -52,48 +55,11 @@ module.exports = exports = async function* stow(entry, target, out, opts = {}) {
 
   if (client) files.push(client)
 
-  const offloaded = []
-
-  let writeFile
-
-  if (isOffloadEnabled(profile.offload)) {
-    writeFile = function (url, source) {
-      offloaded.push({ url, source })
-
-      return null
-    }
-  }
-
-  // The base of the bundle depends on where its modules live, so the graph is
-  // packed unbased and unmounted once that is known.
-  let { bundle, readModule } = await setup.pack(setup.entries[0], writeFile)
-
-  if (profile.syntax !== 'esnext' || profile.modules !== 'esm') {
-    bundle = lowerBundle(bundle, { target: profile.syntax, format: profile.modules })
-  }
-
-  // Lowering pretty-prints the modules, so compressing comes last.
-  if (compress) bundle = compressBundle(bundle, { target: profile.syntax })
-
-  // Addons are linked from the bundle, as transforms may change what it loads.
-  const packages = profile.linked === 'package' ? await graph.addons(bundle, hosts, readModule) : []
-
-  base = resolveBase(base && prepare.toURL(base, true), bundle)
-
-  bundle = rerootOffloaded(bundle.unmount(base), base, bundleURL, offloaded)
-
-  let unpacked = []
-
-  if (profile.linked) {
-    const result = await assets.unpack(bundle, base, name, readModule)
-
-    bundle = result.bundle
-
-    // Assets left to the application are written by `link()` instead.
-    if (shared === null) unpacked = result.assets
-  }
-
-  bundle.id = id(bundle).toString('hex')
+  const { bundle, base, offloaded, unpacked, packages } = await build(setup, bundleURL, 'index', {
+    base: opts.base,
+    compress,
+    addons: true
+  })
 
   // The manifest lists the offloaded files only once it's known there are any.
   const artifacts = offloaded.length > 0 ? [bundleURL, offloadURL(bundleURL)] : [bundleURL]
@@ -152,9 +118,7 @@ module.exports = exports = async function* stow(entry, target, out, opts = {}) {
 
   if (unpacked.length > 0) yield* assets.write(new URL('./', bundleURL), name, unpacked)
 
-  // Offloaded files are collected in the order their reads complete, so they
-  // are sorted to keep the output stable.
-  for (const file of assets.sort(offloaded)) {
+  for (const file of offloaded) {
     await fs.writeFile(file.url, file.source)
     yield { url: file.url, type: 'offloaded' }
   }
@@ -164,7 +128,7 @@ module.exports = exports = async function* stow(entry, target, out, opts = {}) {
 
     yield* assets.writeListing(
       listingURL(bundleURL),
-      assets.sort(offloaded).map((file) => dir + '/' + file.path)
+      offloaded.map((file) => dir + '/' + file.path)
     )
   }
 }
@@ -208,6 +172,83 @@ function resolveBase(base, bundle) {
   }
 
   return common
+}
+
+// Bundle the graph as `stow()` does, without the shim that boots it, for a host
+// that runs it in place of a stowed bundle.
+exports.bundle = async function bundle(entry, target, opts = {}) {
+  const { base, compress = true, name = 'index' } = opts
+
+  const setup = await prepare([entry], target, opts)
+
+  // Only the name of the bundle matters to where its files are placed.
+  const bundleURL = new URL(name + '.' + setup.profile.format, setup.entries[0])
+
+  const built = await build(setup, bundleURL, name, { base, compress, shimmed: false })
+
+  const dir = path.posix.basename(offloadURL(bundleURL).pathname)
+
+  const files = [
+    ...built.offloaded.map((file) => ({ path: dir + '/' + file.path, source: file.source })),
+    ...built.unpacked.map((asset) => ({ path: name + '/' + asset.path, source: asset.source }))
+  ]
+
+  return { bundle: built.bundle, base: built.base, files }
+}
+
+// Packs, lowers, and rebases the bundle at `bundleURL`, collecting the files
+// that it loads from next to it. Assets left to the application are written by
+// `link()` instead, so they aren't among them.
+async function build(setup, bundleURL, name, { base, compress, shimmed, addons = false }) {
+  const { profile, hosts } = setup
+
+  const offloaded = []
+
+  let writeFile
+
+  if (isOffloadEnabled(profile.offload)) {
+    writeFile = function (url, source) {
+      offloaded.push({ url, source })
+
+      return null
+    }
+  }
+
+  // The base of the bundle depends on where its modules live, so the graph is
+  // packed unbased and unmounted once that is known.
+  let { bundle, readModule } = await setup.pack(setup.entries[0], writeFile, { shimmed })
+
+  if (profile.syntax !== 'esnext' || profile.modules !== 'esm') {
+    bundle = lowerBundle(bundle, { target: profile.syntax, format: profile.modules })
+  }
+
+  // Lowering pretty-prints the modules, so compressing comes last.
+  if (compress) bundle = compressBundle(bundle, { target: profile.syntax })
+
+  // Addons are linked from the bundle, as transforms may change what it loads.
+  const packages =
+    addons && profile.linked === 'package' ? await graph.addons(bundle, hosts, readModule) : []
+
+  base = resolveBase(base && prepare.toURL(base, true), bundle)
+
+  bundle = rerootOffloaded(bundle.unmount(base), base, bundleURL, offloaded)
+
+  let unpacked = []
+
+  if (profile.linked) {
+    const shared = profile.linked === 'app' ? assets.app : null
+    const result = await assets.unpack(bundle, base, shared ?? name, readModule)
+
+    bundle = result.bundle
+
+    if (shared === null) unpacked = assets.sort(result.assets)
+  }
+
+  bundle.id = id(bundle).toString('hex')
+
+  // Offloaded files are collected in the order their reads complete, so they
+  // are sorted to keep the output stable.
+  return { bundle, base, offloaded: assets.sort(offloaded), unpacked, packages }
 }
 
 function isOffloadEnabled(offload) {

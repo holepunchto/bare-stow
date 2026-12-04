@@ -7,7 +7,6 @@ const stow = require('..')
 const sidecar = require('bare-stow/target/bare-sidecar')
 
 const fixtures = pathToFileURL(path.join(__dirname, 'fixtures') + '/')
-const root = new URL('../../', fixtures)
 
 test('python harness package for a bundle without rpc', async (t) => {
   const dir = new URL('echo/', fixtures)
@@ -20,11 +19,11 @@ test('python harness package for a bundle without rpc', async (t) => {
     {
       url: new URL('out/python-sidecar/python_sidecar/index.bundle', dir),
       type: 'bundle',
-      base: root
+      base: dir
     },
     ...sidecar.hosts.map((host) => ({
       url: new URL(
-        `out/python-sidecar/python_sidecar/index.bundle.d/node_modules/bare-signals/prebuilds/${host}/bare-signals.bare`,
+        `out/python-sidecar/python_sidecar/index.bundle.d/node_modules/.bare-stow/node_modules/bare-signals/prebuilds/${host}/bare-signals.bare`,
         dir
       ),
       type: 'offloaded'
@@ -59,7 +58,7 @@ test('python harness package for a bundle with rpc', async (t) => {
     {
       url: new URL('out/python-sidecar/python_sidecar/index.bundle', dir),
       type: 'bundle',
-      base: root
+      base: dir
     }
   ])
 
@@ -80,7 +79,7 @@ test('python harness package for a bundle with rpc', async (t) => {
   )
 
   t.ok(
-    [...bundle.keys()].some((key) => key.endsWith('/rpc/__server__.cjs')),
+    [...bundle.keys()].some((key) => key.endsWith('/__server__.cjs')),
     'the rpc server is packed into the bundle'
   )
 })
@@ -111,7 +110,7 @@ test('python harness package named after a hyphenated directory', async (t) => {
     {
       url: new URL('out/python-sidecar/python_sidecar/index.bundle', dir),
       type: 'bundle',
-      base: root
+      base: dir
     }
   ])
 
@@ -135,7 +134,7 @@ test('python harness package offloads addons next to the bundle', async (t) => {
       fs.existsSync(
         fileURLToPath(
           new URL(
-            `out/python-sidecar-offload/python_sidecar_offload/index.bundle.d/node_modules/bare-signals/prebuilds/${host}/bare-signals.bare`,
+            `out/python-sidecar-offload/python_sidecar_offload/index.bundle.d/node_modules/.bare-stow/node_modules/bare-signals/prebuilds/${host}/bare-signals.bare`,
             dir
           )
         )

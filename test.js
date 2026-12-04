@@ -1,3 +1,4 @@
+const os = require('os')
 const path = require('path')
 const fs = require('fs')
 const { pathToFileURL, fileURLToPath } = require('url')
@@ -29,7 +30,7 @@ test('stow writes the harness package and bundle', async (t) => {
     { url: new URL('out/javascript-sidecar/index.js', dir), type: 'harness' },
     { url: new URL('out/javascript-sidecar/index.d.ts', dir), type: 'types' },
     { url: new URL('out/javascript-sidecar/package.json', dir), type: 'manifest' },
-    { url: new URL('out/javascript-sidecar/index.bundle', dir), type: 'bundle', base: root },
+    { url: new URL('out/javascript-sidecar/index.bundle', dir), type: 'bundle', base: dir },
     ...prebuilds(dir)
   ])
 })
@@ -155,7 +156,7 @@ test('stow writes the rpc client next to the harness', async (t) => {
     { url: new URL('out/javascript-sidecar/client.js', dir), type: 'client' },
     { url: new URL('out/javascript-sidecar/client.d.ts', dir), type: 'types' },
     { url: new URL('out/javascript-sidecar/package.json', dir), type: 'manifest' },
-    { url: new URL('out/javascript-sidecar/index.bundle', dir), type: 'bundle', base: root }
+    { url: new URL('out/javascript-sidecar/index.bundle', dir), type: 'bundle', base: dir }
   ])
 
   t.ok(
@@ -215,7 +216,7 @@ test('stow aliases extensions as given', async (t) => {
     fs.readFileSync(fileURLToPath(new URL('out/javascript-sidecar/index.bundle', dir)))
   )
 
-  t.is(bundle.read('/test/fixtures/basic/virtual.js').toString(), source)
+  t.is(bundle.read('/virtual.js').toString(), source)
 })
 
 test('stow compresses the bundle', async (t) => {
@@ -355,7 +356,11 @@ test('stow defaults base to the closest directory containing every module', asyn
     { url: new URL('out/javascript-sidecar/index.js', dir), type: 'harness' },
     { url: new URL('out/javascript-sidecar/index.d.ts', dir), type: 'types' },
     { url: new URL('out/javascript-sidecar/package.json', dir), type: 'manifest' },
-    { url: new URL('out/javascript-sidecar/index.bundle', dir), type: 'bundle', base: root },
+    {
+      url: new URL('out/javascript-sidecar/index.bundle', dir),
+      type: 'bundle',
+      base: new URL('../', dir)
+    },
     ...prebuilds(dir),
     {
       url: new URL('out/javascript-sidecar/index.bundle.d/node_modules/dummy/asset.txt', dir),
@@ -374,6 +379,25 @@ test('stow defaults base to the closest directory containing every module', asyn
       JSON.stringify(value).includes('/../index.bundle.d/node_modules/dummy/asset.txt')
     ),
     'the offloaded asset resolves into the directory of the bundle'
+  )
+})
+
+test('stow keeps the modules it brings along in the base of an entry outside of its own directory', async (t) => {
+  const dir = await fs.promises.realpath(
+    await fs.promises.mkdtemp(path.join(os.tmpdir(), 'bare-stow-'))
+  )
+
+  t.teardown(() => fs.promises.rm(dir, { recursive: true, force: true }))
+
+  await fs.promises.writeFile(path.join(dir, 'core.js'), 'module.exports = function start() {}\n')
+
+  const written = await artifacts(path.join(dir, 'core.js'), path.join(dir, 'out'), {
+    server: 'bare-rpc'
+  })
+
+  t.is(
+    written.find((artifact) => artifact.type === 'bundle').base.href,
+    pathToFileURL(dir + '/').href
   )
 })
 
@@ -465,6 +489,46 @@ test('stow accepts paths for the entry, base, and output', async (t) => {
   t.is(base.href, root.href)
 })
 
+test('bundle leaves out the shim, so that main is the entry', async (t) => {
+  const { bundle, base, files } = await stow.bundle(
+    new URL('basic/core.js', fixtures),
+    'bare-sidecar'
+  )
+
+  t.is(base.href, new URL('basic/', fixtures).href)
+  t.is(bundle.main, '/core.js')
+  t.absent([...bundle.keys()].some((key) => key.endsWith('__main__.cjs')))
+  t.alike(files, [])
+})
+
+test('bundle lowers the bundle as stow does', async (t) => {
+  const { bundle } = await stow.bundle(new URL('esm/core.js', fixtures), 'bare-kit', {
+    language: 'swift',
+    targetOptions: { engine: 'javascriptcore' },
+    compress: false
+  })
+
+  const source = bundle.read(bundle.main).toString()
+
+  t.absent(source.includes('export default'))
+  t.ok(source.includes('Object.defineProperty(exports'))
+})
+
+test('bundle returns the addons it offloads, next to the bundle', async (t) => {
+  const { bundle, files } = await stow.bundle(new URL('linked/core.js', fixtures), 'bare-sidecar', {
+    hosts: ['darwin-arm64'],
+    name: 'core'
+  })
+
+  const addon = 'core.bundle.d/node_modules/bare-hrtime/prebuilds/darwin-arm64/bare-hrtime.bare'
+
+  t.alike(
+    files.map((file) => file.path),
+    [addon]
+  )
+  t.ok(JSON.stringify(bundle.resolutions).includes('/../' + addon))
+})
+
 async function artifacts(entry, out, opts = {}) {
   const { target = 'bare-sidecar', ...rest } = opts
 
@@ -491,7 +555,9 @@ async function stowVirtual(source, opts = {}) {
     fs.readFileSync(fileURLToPath(new URL('out/javascript-sidecar/index.bundle', dir)))
   )
 
-  return bundle.read('/test/fixtures/basic/virtual.js').toString()
+  const key = [...bundle.keys()].find((key) => key.endsWith('/virtual.js'))
+
+  return bundle.read(key).toString()
 }
 
 async function readModule(url) {
@@ -511,7 +577,7 @@ function read(dir, file) {
 function prebuilds(dir, hosts = sidecar.hosts) {
   return hosts.map((host) => ({
     url: new URL(
-      `out/javascript-sidecar/index.bundle.d/node_modules/bare-signals/prebuilds/${host}/bare-signals.bare`,
+      `out/javascript-sidecar/index.bundle.d/node_modules/.bare-stow/node_modules/bare-signals/prebuilds/${host}/bare-signals.bare`,
       dir
     ),
     type: 'offloaded'

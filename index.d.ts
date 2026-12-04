@@ -309,6 +309,11 @@ interface RPCContext<O extends object = LanguageOptions> {
    * server is always generated as JavaScript with `{ module: 'cjs' }`.
    */
   role: 'client' | 'server'
+  /**
+   * The URL the server module is written to, so that it can import its dependencies by path. Not
+   * given for the client.
+   */
+  url?: URL
   /** The options resolved by the language. */
   languageOptions: O
 }
@@ -380,6 +385,40 @@ interface StowOptions extends GraphOptions {
 
 /** Options for `stow.link()`. */
 type LinkOptions = GraphOptions
+
+/** Options for `stow.bundle()`. */
+interface BundleOptions extends GraphOptions {
+  /** As for `stow()`. */
+  base?: URL | string
+  /** Whether to compress the modules of the bundle. Defaults to `true`. */
+  compress?: boolean
+  /**
+   * The name of the bundle, without its extension, which names the directories of the files placed
+   * next to it. Defaults to `'index'`.
+   */
+  name?: string
+}
+
+/** A file to place next to a bundle from `stow.bundle()`. */
+interface BundleFile {
+  /** The path of the file, relative to the directory of the bundle. */
+  path: string
+  /** The contents of the file. */
+  source: Uint8Array
+}
+
+/** A bundle from `stow.bundle()`. */
+interface BundleResult {
+  /** The bundle, whose `main` is the entry module. */
+  bundle: Bundle
+  /** The directory that the modules of the bundle are named relative to. */
+  base: URL
+  /**
+   * The files that the bundle loads from next to it, such as the offloaded addons of a target that
+   * offloads them and the assets of a target that links them into the package.
+   */
+  files: BundleFile[]
+}
 
 /** What a written artifact is. */
 type ArtifactType =
@@ -465,6 +504,23 @@ declare namespace stow {
   ): AsyncGenerator<StowArtifact>
 
   /**
+   * Bundle the module graph rooted at `entry` as `stow()` would for `target`, packed, transformed,
+   * lowered and compressed alike, but without the shim that boots it, so that `main` is `entry`
+   * itself. Nothing is written: the files the bundle loads from next to it are returned instead,
+   * for a host that runs the bundle in place of a stowed one, such as one that refreshes it.
+   * @param entry - The entry module to bundle, as a URL, a `file:` URL string, or a path.
+   * @param target - The bundling target: a `Target` object, or the name of a built-in target.
+   * @param opts - Options; see [`BundleOptions`](#bundleoptions).
+   * @throws The `target` argument is missing.
+   * @throws A host in `opts.hosts` is not supported by the resolved target in the language.
+   */
+  export function bundle(
+    entry: URL | string,
+    target: Target<any> | TargetName,
+    opts?: BundleOptions
+  ): Promise<BundleResult>
+
+  /**
    * The name of the folder that `stow.link()` writes the assets of the application to, which a Swift
    * application copies into its bundle.
    */
@@ -490,6 +546,9 @@ declare namespace stow {
     type Linked,
     type GraphOptions,
     type LinkOptions,
+    type BundleOptions,
+    type BundleFile,
+    type BundleResult,
     type RPC,
     type RPCName,
     type RPCContext,

@@ -6,7 +6,6 @@ const Bundle = require('bare-bundle')
 const stow = require('..')
 
 const fixtures = pathToFileURL(path.join(__dirname, 'fixtures') + '/')
-const root = new URL('../../', fixtures)
 
 test('stow writes the assets of a linked bundle next to it', async (t) => {
   const dir = new URL('assets/', fixtures)
@@ -19,7 +18,7 @@ test('stow writes the assets of a linked bundle next to it', async (t) => {
     {
       url: new URL('out/swift-kit/Sources/SwiftKit/index.bundle', dir),
       type: 'bundle',
-      base: root
+      base: dir
     },
     { url: new URL('out/swift-kit/Sources/SwiftKit/index/greeting.txt', dir), type: 'asset' },
     { url: new URL('out/swift-kit/Sources/SwiftKit/index.assets', dir), type: 'listing' }
@@ -81,7 +80,7 @@ test('stow leaves the assets of a linked bundle to the application', async (t) =
   t.alike(written.at(-1), {
     url: new URL('out/swift-kit-app/Sources/SwiftKitApp/index.bundle', dir),
     type: 'bundle',
-    base: root
+    base: dir
   })
 
   t.ok(
