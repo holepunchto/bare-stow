@@ -7,7 +7,6 @@ const { version: hrtime } = require('bare-hrtime/package')
 const sidecar = require('bare-stow/target/bare-sidecar')
 
 const fixtures = pathToFileURL(path.join(__dirname, 'fixtures') + '/')
-const root = new URL('../../', fixtures)
 
 test('swift harness package for a bundle without rpc', async (t) => {
   const dir = new URL('echo/', fixtures)
@@ -20,11 +19,11 @@ test('swift harness package for a bundle without rpc', async (t) => {
     {
       url: new URL('out/swift-sidecar/Sources/SwiftSidecar/index.bundle', dir),
       type: 'bundle',
-      base: root
+      base: dir
     },
     ...sidecar.hosts.map((host) => ({
       url: new URL(
-        `out/swift-sidecar/Sources/SwiftSidecar/index.bundle.d/node_modules/bare-signals/prebuilds/${host}/bare-signals.bare`,
+        `out/swift-sidecar/Sources/SwiftSidecar/index.bundle.d/node_modules/.bare-stow/node_modules/bare-signals/prebuilds/${host}/bare-signals.bare`,
         dir
       ),
       type: 'offloaded'
@@ -57,7 +56,7 @@ test('swift harness package for a bundle with rpc', async (t) => {
     {
       url: new URL('out/swift-sidecar/Sources/SwiftSidecar/index.bundle', dir),
       type: 'bundle',
-      base: root
+      base: dir
     }
   ])
 
@@ -95,7 +94,7 @@ test('swift harness package for a bundle on bare-kit', async (t) => {
   t.alike(written, [
     { url: new URL('out/swift-kit/Sources/SwiftKit/Harness.swift', dir), type: 'harness' },
     { url: new URL('out/swift-kit/Package.swift', dir), type: 'manifest' },
-    { url: new URL('out/swift-kit/Sources/SwiftKit/index.bundle', dir), type: 'bundle', base: root }
+    { url: new URL('out/swift-kit/Sources/SwiftKit/index.bundle', dir), type: 'bundle', base: dir }
   ])
 
   t.ok(read(dir, 'out/swift-kit/Sources/SwiftKit/Harness.swift').includes('import BareKit'))

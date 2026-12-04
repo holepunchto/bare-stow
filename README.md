@@ -62,7 +62,7 @@ ipc.write(Buffer.from('hello from the host'))
 const code = await ipc.terminate()
 ```
 
-The bundle imports `bare-stow-runtime`, and the RPC library if a `server` is requested, so the package containing the entry must depend on them. For `bare-rpc`, that is `bare-rpc`, which gives handlers the `signal` that aborts when the peer cancels a request.
+The bundle imports `bare-stow-runtime`, and the RPC library if a `server` is requested. `bare-stow` brings along both `bare-stow-runtime` and `bare-rpc`, so the package containing the entry needn't depend on them. Another RPC library must be a dependency of that package. Wherever `bare-stow` is installed, the modules it brings along appear in the bundle in `node_modules/.bare-stow` next to the entry, so that the bundle holds no paths from outside the app. `bare-rpc` gives handlers the `signal` that aborts when the peer cancels a request.
 
 `start()` accepts `timeout`, how long to wait in milliseconds for the bundle to signal ready, and `grace`, how long a terminating bundle gets to run `stop()` and exit before it's killed. `timeout` defaults to waiting indefinitely and `grace` to 5 seconds. If the host goes away without terminating a sidecar, the sidecar exits as soon as its IPC closes, without waiting for `stop()`. Only the part of `stop()` that runs before its first `await` is sure to finish, so a sidecar can't be left running without a host. On Windows, a sidecar is killed along with its host, so `stop()` only runs when the host terminates it.
 
@@ -104,6 +104,16 @@ for await (const artifact of stow(entry, 'bare-sidecar', out, { transforms: [tra
 ```
 
 `stow()` and `link()` read the module graph from disk by default. To read it from elsewhere, such as modules that aren't written to disk, pass `readModule`, `listPrefix`, and `resolveModule`. Generated files are still written to disk. A `readModule` that changes the type of a module also passes `aliases`, as for <https://github.com/holepunchto/bare-pack>, such as `{ '.mjs': '.js' }` to have ES modules converted to CommonJS loaded as such. They're merged over the aliases that `bare-stow` uses for TypeScript. Of the other options of `bare-pack`, `stow()` and `link()` take `builtins`, `imports`, and `defer`.
+
+## Bundling
+
+`stow.bundle()` bundles the module graph as `stow()` would for a target, packed, transformed, lowered, and compressed alike, but without the shim that boots it and without writing anything. It's meant for hosts that run the bundle in place of a stowed one, such as a development build that refreshes it as its modules change. It resolves with the `bundle`, whose `main` is the entry itself, its `base`, and the `files` that it loads from next to it, such as the addons of a target that offloads them, each with a `path` relative to the directory of the bundle:
+
+```js
+const { bundle, files } = await stow.bundle('./core.js', 'bare-sidecar', { compress: false })
+```
+
+It takes the options of `stow()`, except `client`, and `name`, the name of the bundle without its extension, which names the directories of its files and defaults to `'index'`.
 
 ## Targets
 

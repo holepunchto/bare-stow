@@ -22,7 +22,7 @@ test('kotlin harness module for a bundle on bare-kit', async (t) => {
     {
       url: new URL('out/kotlin-kit/src/main/assets/to/holepunch/echo/index.bundle', dir),
       type: 'bundle',
-      base: root
+      base: dir
     }
   ])
 
