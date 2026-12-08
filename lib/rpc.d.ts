@@ -1,5 +1,5 @@
 import { RPC } from '..'
 
-declare const rpc: RPC
+declare const rpc: RPC<any>
 
 export = rpc

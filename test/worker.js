@@ -95,6 +95,25 @@ test('worker harness round-trips rpc requests', opts, async (t) => {
   await ipc.terminate()
 })
 
+test('worker harness round-trips typed rpc requests', opts, async (t) => {
+  const harness = await bundle('rpc-schema', {
+    client: 'bare-rpc-schema',
+    server: 'bare-rpc-schema',
+    rpcOptions: { schema: new URL('rpc-schema/schema.js', fixtures) }
+  })
+
+  const { ipc, rpc } = await harness.start({ handlers: { whoami: () => 'Ada' } })
+
+  const greetings = []
+
+  for await (const greeting of rpc.greet({ name: 'Ada', times: 2 })) greetings.push(greeting)
+
+  t.alike(greetings, ['Hello, Ada', 'Hello, Ada'])
+  t.is(await rpc.hello(), 'Hello, Ada')
+
+  await ipc.terminate()
+})
+
 async function bundle(name, rpc) {
   const dir = new URL(name + '/', fixtures)
   const entry = new URL('core.js', dir)

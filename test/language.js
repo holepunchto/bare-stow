@@ -84,6 +84,23 @@ test('language python rejects an output that is not a valid package name', (t) =
   )
 })
 
+test('language python names the distribution as told, apart from the package', (t) => {
+  t.exception(
+    () => python.options({ distribution: 'cable core' }),
+    /not a valid Python distribution/
+  )
+
+  const manifest = python.manifest({
+    name: 'core',
+    dependencies: {},
+    options: python.options({ distribution: 'cable-core' }),
+    artifacts: []
+  })
+
+  t.ok(manifest.includes('name = "cable-core"'))
+  t.ok(manifest.includes('packages = ["core"]'))
+})
+
 test('language python references modules as relative imports and files as paths', (t) => {
   const harness = new URL('file:///app/core/__init__.py')
 

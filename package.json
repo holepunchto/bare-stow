@@ -39,6 +39,10 @@
     "./rpc/bare-rpc": {
       "types": "./lib/rpc.d.ts",
       "default": "./lib/rpc/bare-rpc.js"
+    },
+    "./rpc/bare-rpc-schema": {
+      "types": "./lib/rpc.d.ts",
+      "default": "./lib/rpc/bare-rpc-schema.js"
     }
   },
   "imports": {
@@ -100,10 +104,15 @@
     "bare-module-traverse": "^2.7.4",
     "bare-pack": "^3.4.0",
     "bare-path": "^3.1.2",
-    "bare-rpc": "^2.1.0",
+    "bare-rpc": "^2.2.0",
+    "bare-rpc-schema": "^0.1.0",
+    "bare-rpc-schema-kotlin": "^0.1.0",
+    "bare-rpc-schema-python": "^0.1.0",
+    "bare-rpc-schema-swift": "^0.1.0",
     "bare-stow-runtime": "^0.1.2",
     "bare-type-stripper": "^0.1.7",
     "bare-unpack": "^1.2.1",
+    "compact-encoding": "^3.0.0",
     "paparam": "^1.15.0"
   },
   "devDependencies": {

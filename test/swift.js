@@ -73,6 +73,32 @@ test('swift harness package for a bundle with rpc', async (t) => {
   t.ok(manifest.includes('.product(name: "BareRPC", package: "bare-rpc-swift")'))
 })
 
+test('swift harness package for a bundle with typed rpc', async (t) => {
+  const dir = new URL('rpc-schema/', fixtures)
+
+  await build(dir, 'swift-sidecar', {
+    client: 'bare-rpc-schema',
+    server: 'bare-rpc-schema',
+    rpcOptions: { schema: new URL('schema.js', dir) }
+  })
+
+  t.ok(
+    read(dir, 'out/swift-sidecar/Sources/SwiftSidecar/Harness.swift').includes(
+      'public let rpc: Client\n'
+    )
+  )
+  t.ok(
+    read(dir, 'out/swift-sidecar/Sources/SwiftSidecar/Client.swift').includes(
+      'func attach(_ ipc: BareStowHost.IPC, _ handlers: Handlers?) -> Client {'
+    )
+  )
+  t.ok(
+    read(dir, 'out/swift-sidecar/Package.swift').includes(
+      '.product(name: "CompactEncoding", package: "compact-encoding-swift")'
+    )
+  )
+})
+
 test('swift harness package declares each dependency once', async (t) => {
   const dir = new URL('rpc/', fixtures)
 

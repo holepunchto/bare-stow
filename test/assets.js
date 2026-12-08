@@ -39,6 +39,25 @@ test('stow writes the assets of a linked bundle next to it', async (t) => {
   t.ok(resolutions(bundle).includes('/../index/greeting.txt'))
 })
 
+test('stow removes what an earlier stow offloaded or unpacked that it no longer writes', async (t) => {
+  const dir = new URL('basic/', fixtures)
+  const out = new URL('out/stale/', dir)
+
+  for (const file of ['index.bundle.d/stale.bare', 'index/stale.txt', 'index.assets']) {
+    const url = new URL(file, out)
+
+    fs.mkdirSync(fileURLToPath(new URL('.', url)), { recursive: true })
+    fs.writeFileSync(fileURLToPath(url), 'stale')
+  }
+
+  await drain(stow(new URL('core.js', dir), 'bare-sidecar', out))
+
+  t.absent(fs.existsSync(fileURLToPath(new URL('index.bundle.d/stale.bare', out))))
+  t.absent(fs.existsSync(fileURLToPath(new URL('index/', out))))
+  t.absent(fs.existsSync(fileURLToPath(new URL('index.assets', out))))
+  t.ok(fs.existsSync(fileURLToPath(new URL('index.bundle', out))))
+})
+
 test('stow writes the assets of a linked bundle as assets for kotlin', async (t) => {
   const dir = new URL('assets/', fixtures)
 

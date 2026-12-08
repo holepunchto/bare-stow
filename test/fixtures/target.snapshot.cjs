@@ -46,7 +46,7 @@ async function start({ timeout, grace, handlers, ...opts } = {}) {
   return await connect(sidecar, { timeout, grace, handlers })
 }
 
-async function connect(sidecar, { timeout, grace, handlers = () => {} } = {}) {
+async function connect(sidecar, { timeout, grace, handlers } = {}) {
   const ipc = stow.wrap(sidecar, { kill: () => sidecar.kill('SIGKILL'), timeout, grace })
 
   sidecar.on('exit', (code, signal) => ipc.exited(code, signal))
@@ -110,7 +110,7 @@ export async function start({ timeout, grace, handlers, ...opts } = {}) {
   return await connect(sidecar, { timeout, grace, handlers })
 }
 
-export async function connect(sidecar, { timeout, grace, handlers = () => {} } = {}) {
+export async function connect(sidecar, { timeout, grace, handlers } = {}) {
   const ipc = stow.wrap(sidecar, { kill: () => sidecar.kill('SIGKILL'), timeout, grace })
 
   sidecar.on('exit', (code, signal) => ipc.exited(code, signal))
@@ -179,7 +179,7 @@ async function start({ timeout, grace, handlers, ...opts } = {}) {
   return await connect(worker, { timeout, grace, handlers })
 }
 
-async function connect(worker, { timeout, grace, handlers = () => {} } = {}) {
+async function connect(worker, { timeout, grace, handlers } = {}) {
   const ipc = stow.wrap(worker.IPC, { kill: () => worker.terminate(), timeout, grace })
 
   worker.IPC.on('end', () => worker.IPC.destroy())
@@ -246,7 +246,7 @@ export async function start({ timeout, grace, handlers, ...opts } = {}) {
   return await connect(worker, { timeout, grace, handlers })
 }
 
-export async function connect(worker, { timeout, grace, handlers = () => {} } = {}) {
+export async function connect(worker, { timeout, grace, handlers } = {}) {
   const ipc = stow.wrap(worker.IPC, { kill: () => worker.terminate(), timeout, grace })
 
   worker.IPC.on('end', () => worker.IPC.destroy())
@@ -325,11 +325,10 @@ exports['harness bare-sidecar as python with client - harness - 0'] = `import as
 from pathlib import Path
 from typing import NamedTuple
 
-from bare_rpc import RPC
 from bare_sidecar import Sidecar, spawn
 from bare_stow_host import DEFAULT_GRACE, IPC, wrap
 
-from .client import Handlers, attach
+from .client import Client, Handlers, attach
 
 bundle = Path(__file__).parent / "index.bundle"
 
@@ -338,14 +337,14 @@ _watching = set()
 
 class Started(NamedTuple):
     ipc: IPC
-    rpc: RPC
+    rpc: Client
 
 
 async def start(
     *,
     timeout=None,
     grace=DEFAULT_GRACE,
-    handlers: Handlers = lambda router: None,
+    handlers: Handlers | None = None,
     **opts,
 ) -> Started:
     sidecar = await spawn(bundle, **opts)
@@ -358,7 +357,7 @@ async def connect(
     *,
     timeout=None,
     grace=DEFAULT_GRACE,
-    handlers: Handlers = lambda router: None,
+    handlers: Handlers | None = None,
 ) -> Started:
     ipc = wrap(sidecar, kill=sidecar.kill, timeout=timeout, grace=grace)
 
@@ -431,7 +430,7 @@ extension Sidecar: @retroactive BareStowHost.Transport {}
 
 public struct Started: Sendable {
   public let ipc: BareStowHost.IPC
-  public let rpc: RPC
+  public let rpc: Client
 }
 
 public func start(
@@ -514,7 +513,7 @@ extension BareKit.IPC: @retroactive BareStowHost.Transport {}
 public struct Started: Sendable {
   public let worklet: Worklet
   public let ipc: BareStowHost.IPC
-  public let rpc: RPC
+  public let rpc: Client
 }
 
 public func start(

@@ -64,7 +64,7 @@ test('python harness package for a bundle with rpc', async (t) => {
 
   t.ok(
     read(dir, 'out/python-sidecar/python_sidecar/__init__.py').includes(
-      'from .client import Handlers, attach'
+      'from .client import Client, Handlers, attach'
     )
   )
   t.ok(
@@ -82,6 +82,28 @@ test('python harness package for a bundle with rpc', async (t) => {
     [...bundle.keys()].some((key) => key.endsWith('/__server__.cjs')),
     'the rpc server is packed into the bundle'
   )
+})
+
+test('python harness package for a bundle with typed rpc', async (t) => {
+  const dir = new URL('rpc-schema/', fixtures)
+
+  await build(dir, 'python-sidecar', {
+    client: 'bare-rpc-schema',
+    server: 'bare-rpc-schema',
+    rpcOptions: { schema: new URL('schema.js', dir) }
+  })
+
+  t.ok(
+    read(dir, 'out/python-sidecar/python_sidecar/__init__.py').includes(
+      'handlers: Handlers | None = None,'
+    )
+  )
+  t.ok(
+    read(dir, 'out/python-sidecar/python_sidecar/client.py').includes(
+      'def attach(ipc: _bare_stow_host.IPC, handlers: Handlers | None) -> Client:'
+    )
+  )
+  t.ok(read(dir, 'out/python-sidecar/pyproject.toml').includes('"compact-encoding~='))
 })
 
 test('python harness package for a TypeScript entry', async (t) => {

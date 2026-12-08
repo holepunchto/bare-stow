@@ -4,10 +4,11 @@ const compressBundle = require('bare-bundle-compress')
 const lowerBundle = require('bare-bundle-lower')
 const fs = require('bare-pack/fs')
 const assets = require('./lib/assets')
+const clear = require('./lib/clear')
 const graph = require('./lib/graph')
 const rpcs = require('./lib/rpc')
 const prepare = require('./lib/prepare')
-const { select } = require('./lib/provider')
+const { select, options } = require('./lib/provider')
 
 module.exports = exports = async function* stow(entry, target, out, opts = {}) {
   let { client, compress = true } = opts
@@ -19,7 +20,10 @@ module.exports = exports = async function* stow(entry, target, out, opts = {}) {
   const layout = language.layout(prepare.toURL(out, true), languageOptions)
 
   if (client) {
-    client = select('RPC library', rpcs(client), language.name)
+    const library = rpcs(client)
+    const clientOptions = options('RPC library', library, opts.rpcOptions)
+
+    client = select('RPC library', library, language.name)
 
     if (!layout.client) {
       throw new Error(`Language '${language.name}' does not support RPC clients`)
@@ -28,7 +32,7 @@ module.exports = exports = async function* stow(entry, target, out, opts = {}) {
     client = {
       url: layout.client,
       type: 'client',
-      ...client.generate({ role: 'client', languageOptions })
+      ...client.generate({ role: 'client', languageOptions, options: clientOptions })
     }
   }
 
@@ -77,6 +81,8 @@ module.exports = exports = async function* stow(entry, target, out, opts = {}) {
       throw new Error(`Language '${language.name}' does not support linked addons`)
     }
 
+    await clear(layout.addons)
+
     for await (const artifact of graph.link(
       packages,
       layout.addons,
@@ -112,6 +118,10 @@ module.exports = exports = async function* stow(entry, target, out, opts = {}) {
       yield { url: typesURL, type: 'types' }
     }
   }
+
+  await clear(offloadURL(bundleURL))
+  await clear(new URL(name + '/', bundleURL))
+  await clear(new URL(name + '.assets', bundleURL))
 
   await fs.writeFile(bundleURL, encodeBundle(bundle, profile.format))
   yield { url: bundleURL, type: 'bundle', base }
