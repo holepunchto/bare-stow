@@ -2,7 +2,7 @@
 
 exports['rpc bare-rpc client - source - 0'] = `const RPC = require('bare-rpc')
 
-exports.attach = function attach(ipc, handlers) {
+exports.attach = function attach(ipc, handlers = () => {}) {
   const router = new RPC.CommandRouter()
 
   handlers(router)
@@ -14,12 +14,12 @@ exports.attach = function attach(ipc, handlers) {
 exports['rpc bare-rpc client - types - 0'] =
   `export type Handlers = (router: import('bare-rpc').CommandRouter) => void
 
-export function attach(ipc: import('bare-stow-host').IPC, handlers: Handlers): import('bare-rpc')
+export function attach(ipc: import('bare-stow-host').IPC, handlers?: Handlers): import('bare-rpc')
 `
 
 exports['rpc bare-rpc client as esm - source - 0'] = `import RPC from 'bare-rpc'
 
-export function attach(ipc, handlers) {
+export function attach(ipc, handlers = () => {}) {
   const router = new RPC.CommandRouter()
 
   handlers(router)
@@ -31,7 +31,7 @@ export function attach(ipc, handlers) {
 exports['rpc bare-rpc client as esm - types - 0'] =
   `export type Handlers = (router: import('bare-rpc').CommandRouter) => void
 
-export function attach(ipc: import('bare-stow-host').IPC, handlers: Handlers): import('bare-rpc')
+export function attach(ipc: import('bare-stow-host').IPC, handlers?: Handlers): import('bare-rpc')
 `
 
 exports['rpc bare-rpc server - source - 0'] = `import RPC from 'bare-rpc'
@@ -55,13 +55,16 @@ exports['rpc bare-rpc client as python - source - 0'] = `from collections.abc im
 from bare_rpc import RPC, CommandRouter
 from bare_stow_host import IPC
 
+Client = RPC
+
 Handlers = Callable[[CommandRouter], None]
 
 
-def attach(ipc: IPC, handlers: Handlers) -> RPC:
+def attach(ipc: IPC, handlers: Handlers | None) -> Client:
     router = CommandRouter()
 
-    handlers(router)
+    if handlers is not None:
+        handlers(router)
 
     return RPC(ipc, handler=router)
 `
@@ -75,10 +78,14 @@ import to.holepunch.bare.rpc.Rpc
 import to.holepunch.bare.rpc.Transport
 import to.holepunch.bare.stow.host.Ipc
 
+typealias Client = Rpc
+
 typealias Handlers = CommandRouter.() -> Unit
 
-internal fun attach(ipc: Ipc, handlers: Handlers): Rpc {
-  val router = CommandRouter().apply(handlers)
+internal fun attach(ipc: Ipc, handlers: Handlers?): Client {
+  val router = CommandRouter()
+
+  handlers?.invoke(router)
 
   return Rpc(
     Transport(ipc.data, ipc::write, ipc::close),
@@ -92,11 +99,13 @@ exports['rpc bare-rpc client as swift - source - 0'] = `import BareRPC
 import BareStowHost
 import Foundation
 
+public typealias Client = RPC
+
 public typealias Handlers = (CommandRouter) -> Void
 
 extension BareStowHost.IPC: @retroactive BareRPC.Transport {}
 
-func attach(_ ipc: IPC, _ handlers: Handlers?) -> RPC {
+func attach(_ ipc: IPC, _ handlers: Handlers?) -> Client {
   let router = CommandRouter()
 
   handlers?(router)

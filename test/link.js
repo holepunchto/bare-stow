@@ -42,6 +42,24 @@ test('link writes a swift package of the addons of several graphs', async (t) =>
   )
 })
 
+test('link removes what an earlier link wrote that it no longer writes', async (t) => {
+  const dir = new URL('linked/', fixtures)
+  const out = 'out/link-swift-stale/BareKitAddons'
+
+  fs.mkdirSync(fileURLToPath(new URL(`${out}/Frameworks/stale.xcframework`, dir)), {
+    recursive: true
+  })
+
+  await link(dir, 'bare-kit', out, { language: 'swift' })
+
+  t.absent(fs.existsSync(fileURLToPath(new URL(`${out}/Frameworks/stale.xcframework`, dir))))
+  t.ok(
+    fs.existsSync(
+      fileURLToPath(new URL(`${out}/Frameworks/bare-hrtime.${hrtime}.xcframework`, dir))
+    )
+  )
+})
+
 test('link writes a swift package of the addons for the engine', async (t) => {
   const dir = new URL('linked/', fixtures)
 

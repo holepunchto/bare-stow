@@ -62,7 +62,7 @@ ipc.write(Buffer.from('hello from the host'))
 const code = await ipc.terminate()
 ```
 
-The bundle imports `bare-stow-runtime`, and the RPC library if a `server` is requested. `bare-stow` brings along both `bare-stow-runtime` and `bare-rpc`, so the package containing the entry needn't depend on them. Another RPC library must be a dependency of that package. Wherever `bare-stow` is installed, the modules it brings along appear in the bundle in `node_modules/.bare-stow` next to the entry, so that the bundle holds no paths from outside the app. `bare-rpc` gives handlers the `signal` that aborts when the peer cancels a request.
+The bundle imports `bare-stow-runtime`, and the RPC library if a `server` is requested. `bare-stow` brings along `bare-stow-runtime`, `bare-rpc` and `compact-encoding`, so the package containing the entry needn't depend on them. Another RPC library must be a dependency of that package. Wherever `bare-stow` is installed, the modules it brings along appear in the bundle in `node_modules/.bare-stow` next to the entry, so that the bundle holds no paths from outside the app. `bare-rpc` gives handlers the `signal` that aborts when the peer cancels a request.
 
 `start()` accepts `timeout`, how long to wait in milliseconds for the bundle to signal ready, and `grace`, how long a terminating bundle gets to run `stop()` and exit before it's killed. `timeout` defaults to waiting indefinitely and `grace` to 5 seconds. If the host goes away without terminating a sidecar, the sidecar exits as soon as its IPC closes, without waiting for `stop()`. Only the part of `stop()` that runs before its first `await` is sure to finish, so a sidecar can't be left running without a host. On Windows, a sidecar is killed along with its host, so `stop()` only runs when the host terminates it.
 
@@ -131,7 +131,7 @@ Runs the bundle in a thread of a Bare host using <https://github.com/holepunchto
 
 Runs the bundle in a worklet using <https://github.com/holepunchto/bare-kit>, with the `swift` language on macOS and iOS and the `kotlin` language on Android and the JVM. `start()` also accepts the options of the worklet and returns it alongside `ipc`, and on Android takes the `Context` first.
 
-Native addons are linked with <https://github.com/holepunchto/bare-link> and declared in the manifest, and assets are written next to the bundle. With the target option `linking` set to `'app'`, both are left to `link()` instead. On the JVM, addons and assets are written next to the bundle as files, which `start()` extracts along with the bundle to a temporary directory, so `linking` must be `'package'`.
+Native addons are linked with <https://github.com/holepunchto/bare-link> and declared in the manifest, and assets are written next to the bundle. With the target option `linking` set to `'app'`, both are left to `link()` instead. Both `stow()` and `link()` first remove what an earlier run wrote into the folders they write addons, assets and offloaded files to, so that an addon or asset that a bundle no longer loads isn't left behind. On the JVM, addons and assets are written next to the bundle as files, which `start()` extracts along with the bundle to a temporary directory, so `linking` must be `'package'`.
 
 The target option `engine` selects the JavaScript engine of the worklet, either `'v8'`, the default, or a smaller one: `'javascriptcore'` in Swift and `'quickjs'` in Kotlin. Stow every bundle of an application, and link its addons, with the same engine, as an application can only include one. For the smaller engines, the syntax of the bundle is lowered to ES2021 for JavaScriptCore and ES2024 for QuickJS, and its ES modules are converted to CommonJS.
 
@@ -197,11 +197,112 @@ The dependencies are published to JitPack (<https://jitpack.io>), so add it to t
 
 #### `python`
 
-Writes a Python package.
+Writes a Python package. The `distribution` option names the distribution that installs it, such as `my-app-core`, and defaults to the name of the package.
 
 #### `swift`
 
 Writes a Swift package.
+
+## RPC libraries
+
+The harness and the bundle talk over RPC when a `client` and a `server` are requested, using one of these RPC libraries, configured with `rpcOptions`.
+
+#### `bare-rpc`
+
+Binds a `bare-rpc` instance, whose requests and events are numbered and carry bytes. It takes no options.
+
+#### `bare-rpc-schema`
+
+Binds the classes that <https://github.com/holepunchto/bare-rpc-schema> generates from a schema, so that the commands are typed methods and handlers. The `schema` option is the schema, or the path of a module exporting one:
+
+```js
+const Schema = require('bare-rpc-schema')
+
+const schema = new Schema({ roles: ['host', 'bundle'] })
+
+schema.request('greet', { server: 'bundle', request: 'string', response: 'string' })
+schema.request('whoami', { server: 'host', response: 'string' })
+
+module.exports = schema
+```
+
+```console
+$ bare-stow pack --target bare-worker --client bare-rpc-schema --server bare-rpc-schema --rpc-option schema=./schema.js --out ./my-core ./core.js
+```
+
+In the bundle, `rpc` is the class of the role of the bundle, and its handlers are given to `rpc.handle()` in `start()`:
+
+```js
+module.exports = function start({ rpc }) {
+  rpc.handle({
+    async greet(name) {
+      return `Hello, ${name}`
+    }
+  })
+}
+```
+
+In the harness, `rpc` is the class of the role of the harness, and `start()` takes its handlers:
+
+```js
+const { ipc, rpc } = await harness.start({
+  handlers: {
+    whoami() {
+      return 'Ada'
+    }
+  }
+})
+
+console.log(await rpc.greet('Ada')) // Hello, Ada
+```
+
+In a `swift` harness, generated with <https://github.com/holepunchto/bare-rpc-schema-swift>, `rpc` is of the type `Client`, the class of the role of the harness, and `start()` takes its handlers too:
+
+```swift
+let started = try await start(handlers: HostHandlers(whoami: { _ in "Ada" }))
+
+print(try await started.rpc.greet("Ada")) // Hello, Ada
+```
+
+The Swift source shares its module with the harness, so a schema may not declare `Client`, `Handlers`, `Started`, `Bundle`, `BundleFinder`, `ProcessInfo` or `URL` in Swift. Only the class of the role of the harness is declared, so a role named `bundle` is fine.
+
+In a `kotlin` harness, generated with <https://github.com/holepunchto/bare-rpc-schema-kotlin>, `rpc` is of the type `Client` and `start()` takes handlers of the type `Handlers`, both aliases of the types of the role of the harness:
+
+```kotlin
+val started =
+  start(
+    context,
+    handlers =
+      object : Handlers {
+        override suspend fun whoami(request: IncomingRequest): String = "Ada"
+      },
+  )
+
+println(started.rpc.greet("Ada")) // Hello, Ada
+```
+
+The Kotlin source shares its package with the harness, so a schema may not declare `Client`, `Handlers` or `Started` in Kotlin.
+
+In a `python` harness, generated with <https://github.com/holepunchto/bare-rpc-schema-python>, `rpc` is of the type `Client` and `start()` takes handlers of the type `Handlers`, both aliases of the classes of the role of the harness:
+
+```python
+from my_core import start
+from my_core.client import Handlers
+
+
+class Host(Handlers):
+    async def whoami(self, request):
+        return "Ada"
+
+
+started = await start(handlers=Host())
+
+print(await started.rpc.greet("Ada"))  # Hello, Ada
+```
+
+The harness imports `Client` and `Handlers` from the module of the Python source, so a schema may not declare them in Python.
+
+The `client` and `server` options name the roles of the harness and the bundle, and default to the first and the second role of the schema. Harnesses in `javascript`, `kotlin`, `python` and `swift` are supported.
 
 ## Protocol
 
@@ -247,6 +348,7 @@ Stow the module graph rooted at `<entry>` into the directory given by `--out`.
 --language-option <key=value>
 --client <name>
 --server <name>
+--rpc-option <key=value>
 --base <path>
 --out|-o <path>
 --no-compress
@@ -269,6 +371,7 @@ Link the addons and assets of the module graphs rooted at each `<entry>` into th
 --language <name>
 --language-option <key=value>
 --server <name>
+--rpc-option <key=value>
 --out|-o <path>
 --transform <name>
 --transform-option <name.key=value>

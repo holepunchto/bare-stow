@@ -32,8 +32,13 @@ const flags = {
   server: () =>
     flag(
       '--server <name>',
-      'The RPC server to include (bare-rpc, or a bare-stow-rpc-<name> package)'
+      'The RPC server to include (bare-rpc, bare-rpc-schema, or a bare-stow-rpc-<name> package)'
     ),
+  rpcOption: () =>
+    flag(
+      '--rpc-option <key=value>',
+      'An option for the RPC library, such as schema=./schema.js for bare-rpc-schema'
+    ).multiple(),
   builtins: () => flag('--builtins <path>', 'A list of builtin modules'),
   imports: () => flag('--imports <path>', 'A map of global import overrides'),
   defer: () => flag('--defer <specifier>', 'A module specifier to defer resolution of').multiple(),
@@ -55,6 +60,7 @@ const link = command(
   flags.language(),
   flags.languageOption(),
   flags.server(),
+  flags.rpcOption(),
   flag('--out|-o <path>', 'The directory to write the package of linked addons and assets to'),
   flags.transform(),
   flags.transformOption(),
@@ -86,9 +92,10 @@ const pack = command(
   flags.languageOption(),
   flag(
     '--client <name>',
-    'The RPC client to include (bare-rpc, or a bare-stow-rpc-<name> package)'
+    'The RPC client to include (bare-rpc, bare-rpc-schema, or a bare-stow-rpc-<name> package)'
   ),
   flags.server(),
+  flags.rpcOption(),
   flag(
     '--base <path>',
     'The base path of the bundle (defaults to the closest directory containing every bundled module)'
@@ -126,6 +133,7 @@ function common(flags) {
     languageOptions: keyValues('--language-option', flags.languageOption),
     targetOptions: keyValues('--target-option', flags.targetOption),
     server: flags.server && resolveRPC(flags.server),
+    rpcOptions: keyValues('--rpc-option', flags.rpcOption),
     hosts: flags.host,
     transforms: flags.transform?.map(resolveTransform),
     transformOptions: keyValues('--transform-option', flags.transformOption),

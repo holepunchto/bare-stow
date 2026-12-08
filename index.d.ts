@@ -132,7 +132,8 @@ interface TargetContext<T extends object = TargetOptions, L extends object = Lan
   /**
    * A reference from the harness to the generated RPC client module, or `null` when no client was
    * requested. The module exposes `attach(ipc, handlers)`, which binds the client to the IPC handle
-   * once `handlers` has registered the handlers of the client, and the `Handlers` type.
+   * once it has registered the handlers of the client, and the `Handlers` type. The harness passes
+   * `handlers` as given to it, so `undefined` if none were.
    */
   client: string | null
   /**
@@ -261,7 +262,23 @@ interface Target<T extends object = TargetOptions> extends Partial<TargetProfile
   resolve?(context: TargetResolveContext<T>): Partial<TargetProfile>
 }
 
-type RPCName = 'bare-rpc'
+type RPCName = 'bare-rpc' | 'bare-rpc-schema'
+
+/** Options resolved by an RPC library from those given. */
+type RPCOptions = Record<string, unknown>
+
+/** The options of the built-in `bare-rpc-schema` RPC library. */
+interface BareRPCSchemaOptions {
+  /**
+   * The `bare-rpc-schema` schema. It may be given as the path or URL of a module exporting one, such
+   * as `'./schema.js'`, with a path resolved from the working directory.
+   */
+  schema: InstanceType<typeof import('bare-rpc-schema')>
+  /** The role of the harness. Defaults to the first role of the schema. */
+  client: string
+  /** The role of the bundle. Defaults to the second role of the schema. */
+  server: string
+}
 
 /** The context passed to a transform's `transform()`. */
 interface TransformContext<T extends object = TransformOptions> {
@@ -303,7 +320,7 @@ interface Transform<T extends object = TransformOptions> {
 }
 
 /** The context passed to an RPC language's `generate()`. */
-interface RPCContext<O extends object = LanguageOptions> {
+interface RPCContext<O extends object = LanguageOptions, R extends object = RPCOptions> {
   /**
    * Whether the module binds the `'client'` in the harness or the `'server'` in the bundle. The
    * server is always generated as JavaScript with `{ module: 'cjs' }`.
@@ -316,29 +333,38 @@ interface RPCContext<O extends object = LanguageOptions> {
   url?: URL
   /** The options resolved by the language. */
   languageOptions: O
+  /** The options resolved by the RPC library. */
+  options: R
 }
 
 /** An RPC library's support for one language. */
-interface RPCLanguage<O extends object = LanguageOptions> {
+interface RPCLanguage<O extends object = LanguageOptions, R extends object = RPCOptions> {
   /**
-   * Generate a module exposing `attach(ipc, handlers)`, which calls `handlers` to register the
-   * handlers of an RPC instance, binds it to the IPC handle, and returns it, and the `Handlers`
-   * type. The handlers are registered first so that none of the requests and events of the bundle
-   * arrive before them.
+   * Generate a module exposing `attach(ipc, handlers)`, which registers `handlers` as the handlers
+   * of an RPC instance, binds it to the IPC handle, and returns it, and the `Handlers` type. The
+   * handlers are registered first so that none of the requests and events of the bundle arrive
+   * before them. In JavaScript, `handlers` is `undefined` if the caller gave none.
    * @param context - The RPC context describing the role and language options to generate for.
    */
-  generate(context: RPCContext<O>): Generated
+  generate(context: RPCContext<O, R>): Generated
 }
 
 /** An RPC library, describing how to bind it to the IPC handle in each language it supports. */
-interface RPC {
+interface RPC<R extends object = RPCOptions> {
   /** The RPC library's name. */
   name: string
   /**
    * The languages the RPC library supports, keyed by language name. Each may resolve options of its
    * own shape.
    */
-  languages: Record<string, RPCLanguage<any>>
+  languages: Record<string, RPCLanguage<any, R>>
+  /**
+   * Resolve the options of the RPC library from those given. Without it, the RPC library accepts no
+   * options.
+   * @param given - The options given through `GraphOptions.rpcOptions`.
+   * @throws An option is unknown or has an invalid value.
+   */
+  options?(given: RPCOptions): R
 }
 
 /** Options shared by `stow()` and `stow.link()`, which shape the module graphs. */
@@ -350,7 +376,12 @@ interface GraphOptions extends Pick<PackOptions, 'builtins' | 'imports' | 'defer
   /** The options given to the target. */
   targetOptions?: TargetOptions
   /** The RPC library (or its name) to bind in the bundle's entry shim. */
-  server?: RPC | RPCName
+  server?: RPC<any> | RPCName
+  /**
+   * The options given to the RPC libraries of the client and the server, such as `{ schema }` for
+   * `bare-rpc-schema`.
+   */
+  rpcOptions?: RPCOptions
   /** The hosts to stow for, which must be supported by the target. Defaults to all of them. */
   hosts?: string[]
   /**
@@ -373,7 +404,7 @@ interface GraphOptions extends Pick<PackOptions, 'builtins' | 'imports' | 'defer
 /** Options for `stow()`. */
 interface StowOptions extends GraphOptions {
   /** The RPC library (or its name) to bind in the harness. */
-  client?: RPC | RPCName
+  client?: RPC<any> | RPCName
   /**
    * The directory that the modules of the bundle are named relative to, as a URL or a path. Defaults
    * to the closest directory containing every module.
@@ -551,6 +582,8 @@ declare namespace stow {
     type BundleResult,
     type RPC,
     type RPCName,
+    type RPCOptions,
+    type BareRPCSchemaOptions,
     type RPCContext,
     type RPCLanguage,
     type StowOptions,

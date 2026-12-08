@@ -147,6 +147,32 @@ test('kotlin harness module for a bundle with rpc', async (t) => {
   )
 })
 
+test('kotlin harness module for a bundle with typed rpc', async (t) => {
+  const dir = new URL('rpc-schema/', fixtures)
+
+  await build(dir, 'kotlin-kit', {
+    client: 'bare-rpc-schema',
+    server: 'bare-rpc-schema',
+    rpcOptions: { schema: new URL('schema.js', dir) }
+  })
+
+  t.ok(
+    read(dir, 'out/kotlin-kit/src/main/kotlin/to/holepunch/echo/Harness.kt').includes(
+      'handlers: Handlers? = null,'
+    )
+  )
+  t.ok(
+    read(dir, 'out/kotlin-kit/src/main/kotlin/to/holepunch/echo/Client.kt').includes(
+      'internal fun attach(ipc: to.holepunch.bare.stow.host.Ipc, handlers: Handlers?): Client ='
+    )
+  )
+  t.ok(
+    read(dir, 'out/kotlin-kit/build.gradle').includes(
+      'api "com.github.holepunchto.compact-encoding-kotlin:compact-encoding-kotlin:v'
+    )
+  )
+})
+
 async function build(dir, name, opts = {}) {
   const { target = 'bare-kit', ...rest } = opts
 
