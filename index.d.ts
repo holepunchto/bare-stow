@@ -203,6 +203,12 @@ interface TargetProfile {
    */
   isolation: 'process' | 'thread'
   /**
+   * Whether the bundle is packed into the harness `'package'`, the default, or left to the `'app'`,
+   * which packs the entry along with the rest of its modules. A target that leaves packing to the
+   * app is stowed without a bundle, and the harness boots the entry from a shim instead.
+   */
+  packing?: 'package' | 'app'
+  /**
    * Whether the bundle links against its addons rather than inlining them, and if so, whether they
    * are linked into the harness `'package'` or left to the `'app'`, which links them with
    * `stow.link()`. A linked bundle also leaves its assets out, as files that the runtime loads.
@@ -463,6 +469,7 @@ type ArtifactType =
   | 'offloaded'
   | 'listing'
   | 'module'
+  | 'shim'
 
 /** An artifact written by `stow()` or `stow.link()`, yielded once its file has been written. */
 interface StowArtifact {
@@ -471,8 +478,8 @@ interface StowArtifact {
   /**
    * What the artifact is: the `'harness'`, the RPC `'client'`, the `'types'` of either, the
    * package `'manifest'`, the `'bundle'`, a linked `'addon'`, an `'asset'` of a linked bundle, an
-   * `'offloaded'` addon or asset, a `'listing'` of assets or offloaded files, or the `'module'` of a
-   * package of linked addons.
+   * `'offloaded'` addon or asset, a `'listing'` of assets or offloaded files, the `'module'` of a
+   * package of linked addons, or a `'shim'` that boots an entry that the app packs itself.
    */
   type: ArtifactType
   /**
