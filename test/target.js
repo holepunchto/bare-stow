@@ -179,6 +179,7 @@ test('harness resolves the profile of a target from the language and options', (
     {
       name: 'resolved',
       isolation: 'process',
+      packing: 'package',
       linked: false,
       offload: false,
       format: 'bundle.mjs',

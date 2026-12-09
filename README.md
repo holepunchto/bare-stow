@@ -127,6 +127,12 @@ Runs the bundle in a separate process using <https://github.com/holepunchto/bare
 
 Runs the bundle in a thread of a Bare host using <https://github.com/holepunchto/bare-worker>, with the `javascript` language.
 
+A host that packs its own modules, such as an app built with <https://github.com/holepunchto/bark>, can pack the entry along with them instead. With the target option `packing` set to `'app'`, `stow()` writes no bundle. The harness package holds a shim in its place, `main.cjs`, which boots the entry in the worker, and the RPC server in `server.cjs` if one is requested, both of which load the entry and the modules they need from where they are. The host then packs the entry with the rest of its modules and links its addons for whatever hosts it's built for, including iOS and Android. The shims import `bare-stow-runtime` and the RPC library as dependencies of the package rather than copies that `bare-stow` brings along, and transforms aren't accepted, as there is no bundle to pass through them:
+
+```console
+$ bare-stow pack --target bare-worker --target-option packing=app --out ./my-core ./core.js
+```
+
 #### `bare-kit`
 
 Runs the bundle in a worklet using <https://github.com/holepunchto/bare-kit>, with the `swift` language on macOS and iOS and the `kotlin` language on Android and the JVM. `start()` also accepts the options of the worklet and returns it alongside `ipc`, and on Android takes the `Context` first.

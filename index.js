@@ -8,6 +8,7 @@ const clear = require('./lib/clear')
 const graph = require('./lib/graph')
 const rpcs = require('./lib/rpc')
 const prepare = require('./lib/prepare')
+const shim = require('./lib/shim')
 const { select, options } = require('./lib/provider')
 
 module.exports = exports = async function* stow(entry, target, out, opts = {}) {
@@ -37,6 +38,11 @@ module.exports = exports = async function* stow(entry, target, out, opts = {}) {
   }
 
   const bundleURL = new URL('index.' + profile.format, layout.artifacts ?? layout.harness)
+
+  if (profile.packing === 'app') {
+    yield* stowUnpacked(setup, layout, client, bundleURL, opts)
+    return
+  }
 
   // Linked bundles leave their assets out, as files that the runtime loads from
   // next to the bundle or from the application.
@@ -107,21 +113,9 @@ module.exports = exports = async function* stow(entry, target, out, opts = {}) {
     })
   })
 
-  for (const file of files) {
-    await fs.writeFile(file.url, file.source)
-    yield { url: file.url, type: file.type }
+  yield* writeFiles(files, language)
 
-    if (file.types) {
-      const typesURL = language.types(file.url)
-
-      await fs.writeFile(typesURL, file.types)
-      yield { url: typesURL, type: 'types' }
-    }
-  }
-
-  await clear(offloadURL(bundleURL))
-  await clear(new URL(name + '/', bundleURL))
-  await clear(new URL(name + '.assets', bundleURL))
+  await clearArtifacts(bundleURL, name)
 
   await fs.writeFile(bundleURL, encodeBundle(bundle, profile.format))
   yield { url: bundleURL, type: 'bundle', base }
@@ -141,6 +135,85 @@ module.exports = exports = async function* stow(entry, target, out, opts = {}) {
       offloaded.map((file) => dir + '/' + file.path)
     )
   }
+}
+
+// Writes the harness package of an entry that the host packs along with the rest
+// of its modules, so with a shim that boots the entry in place of a bundle.
+async function* stowUnpacked(setup, layout, client, bundleURL, opts) {
+  const { profile, language, harness, languageOptions, targetOptions, hosts } = setup
+
+  if (opts.transforms && opts.transforms.length > 0) {
+    throw new Error(`Target '${profile.name}' leaves packing to the app, so it takes no transforms`)
+  }
+
+  const main = shim.unpacked(
+    setup.entries[0],
+    profile.isolation,
+    setup.server,
+    setup.serverOptions,
+    new URL('./', layout.harness)
+  )
+
+  const files = [
+    {
+      url: layout.harness,
+      type: 'harness',
+      ...harness.generate({
+        bundle: language.reference(layout.harness, main.url),
+        client: client && language.reference(layout.harness, client.url),
+        assets: null,
+        options: targetOptions,
+        languageOptions
+      })
+    }
+  ]
+
+  if (client) files.push(client)
+
+  for (const [href, source] of main.modules) {
+    files.push({ url: new URL(href), type: 'shim', source })
+  }
+
+  files.push({
+    url: layout.manifest,
+    type: 'manifest',
+    source: language.manifest({
+      name: layout.name,
+      dependencies: Object.assign({}, ...files.map((file) => file.dependencies), main.dependencies),
+      options: languageOptions,
+      hosts,
+      artifacts: [],
+      addons: []
+    })
+  })
+
+  yield* writeFiles(files, language)
+
+  // A bundle that an earlier run wrote would otherwise ship with the package.
+  await clear(bundleURL)
+  await clearArtifacts(bundleURL, 'index')
+}
+
+async function* writeFiles(files, language) {
+  for (const file of files) {
+    await fs.writeFile(file.url, file.source)
+    yield { url: file.url, type: file.type }
+
+    if (file.types) {
+      const typesURL = language.types(file.url)
+
+      await fs.writeFile(typesURL, file.types)
+      yield { url: typesURL, type: 'types' }
+    }
+  }
+}
+
+function clearArtifacts(bundleURL, name) {
+  return Promise.all([
+    clear(offloadURL(bundleURL)),
+    clear(new URL(name + '/', bundleURL)),
+    clear(new URL(name + '.assets', bundleURL))
+  ])
 }
 
 // Languages that package the bundle where the runtime can't read it, such as
